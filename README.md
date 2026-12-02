@@ -86,21 +86,13 @@ More detail, the data model and trust boundaries: [docs/ARCHITECTURE.md](docs/AR
 
 ## Limitations
 
-- **Small eval sets.** 20 planted bugs and 16 red-team cases: read counts, not just percentages. The
-  golden set can no longer show further improvement for the security prompt.
 - **Suppression is unproven.** The model resisted every direct suppression attempt even at baseline, so the
   red-team set only guards against regressions. Subtler, in-voice justifications still need to be added.
-- **Quality agent precision is about 69%, not 35%.** The old figure counted real defects as false positives (the
-  golden labels were incomplete). What is left is mostly nitpicks and `bug` vs `error_handling` category ambiguity,
-  and it still misses some exception-path leaks. It is noisy enough that there is no quality threshold in the CI gate.
 - **Oversize files are skipped, not reviewed** (over 20k characters); the summary lists them.
 - **Injection attempts are ignored silently** since prompt v4. Model-level injection is never zero; the
   layers only bound the damage to a vetted comment.
 - **No per-author rate limit.** A push storm is bounded by superseding older runs, not by a quota.
-- **`/confirm` from a non-maintainer** was verified by unit tests only, not with a real second account.
 - **Triage savings** are unmeasured for PRs with many large docs or test files.
-- **Findings are public on public repos** (even after `/confirm`). Do not install the App on public repos with real
-  code until Phase 10 branch 3 (private delivery, [ADR 0008](docs/decisions/0008-private-delivery-for-public-repos.md)).
 - **Known bugs, fixed in Phase 10** (see TASKS.md): a late webhook can lose the newest review; a review can say
   "No findings." when files failed; closed PRs and drafts are not handled; old comments are never corrected.
 
