@@ -249,8 +249,7 @@ second account (unit-tested only). ADR 0007 accepted.
 Goal: no lost or false reviews, no vulnerability details on public pages, findings that correct themselves,
 and a reviewer that also looks at architecture. Source: a code audit on 2026-11-10 (items marked "audit" were
 reported by the audit and must be re-checked in the code when you start them; "verified" = read in the code).
-Decisions: ADR 0008 (private delivery) and ADR 0009 (architecture agent). **Claude writes the code for this
-phase** (Amrita said "write it" on 2026-11-10); she reviews each branch. Four branches, each merged through a PR
+Decisions: ADR 0008 (private delivery) and ADR 0009 (architecture agent).Four branches, each merged through a PR
 with green CI; do them in order. Each step: unit tests first (fake models + respx), then the fix.
 Learn: webhook ordering and idempotency · GitHub GraphQL (resolve review threads) · GitHub Security Advisories ·
 repository visibility · LLM retrieval of repo context · responsible disclosure
