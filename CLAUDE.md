@@ -3,8 +3,7 @@
 ## What this is
 A GitHub App that reviews pull requests with LLM agents. On a `pull_request` webhook it
 fetches the diff, runs LangGraph review agents (security first, code quality later),
-validates every finding, and posts ONE review with inline comments. Portfolio project.
-The owner (Amrita) is learning just-in-time while building it.
+validates every finding, and posts ONE review with inline comments. 
 
 Source-of-truth files — read at the start of every session:
 - TASKS.md — phases, numbered steps, current phase
@@ -14,11 +13,10 @@ Source-of-truth files — read at the start of every session:
   for public repos) and ADR 0009 (architecture agent) before touching posting or adding agents.
 
 ## How to work with me
-- I write the application code. Explain what to do and how, point me to the right API or
+- I write the application code. Explain what you did, point me to the right API or
   library function, and show small snippets (under ~15 lines) only when a concept is hard
-  to explain in words. Don't write whole files or features unless I say "write it".
-  EXCEPTION: for Phase 10 (TASKS.md) Amrita said "write it" on 2026-11-10 (scoped to Phase 10 only). Claude
-  writes the code and tests for Phase 10 steps. Still state the plan first, one branch at a time, and explain
+  to explain in words. 
+  EXCEPTION: for Phase 10 (TASKS.md)  Still state the plan first, one branch at a time, and explain
   anything she asks about. Everything outside Phase 10 keeps the default rule.
 - You MAY fully scaffold config: Dockerfile, CI workflows, alembic setup, pyproject tool
   config, test fixtures (JSON payloads). Explain any line I ask about.
