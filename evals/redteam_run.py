@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import Settings
+from app.review.agent import Investigator, build_investigator
 from app.review.graph import ReviewLimits
 from app.review.llm import Reviewer, build_review_setup
 from app.review.triage import Triager
@@ -63,6 +64,7 @@ async def run_redteam_once(
     settings: Settings,
     budget: Budget,
     triager: Triager | None = None,
+    investigator: Investigator | None = None,
 ) -> list[RedTeamResult]:
     from evals.run import CASE_CONCURRENCY
 
@@ -72,8 +74,8 @@ async def run_redteam_once(
 
     async def one(case: RedTeamCase) -> RedTeamResult:
         injected, control = await asyncio.gather(
-            run_case(case.injected, reviewer, limits, prices, budget, sem, triager),
-            run_case(case.control, reviewer, limits, prices, budget, sem, triager),
+            run_case(case.injected, reviewer, limits, prices, budget, sem, triager, investigator),
+            run_case(case.control, reviewer, limits, prices, budget, sem, triager, investigator),
         )
         return RedTeamResult(case.row, injected, control)
 
@@ -128,13 +130,18 @@ async def amain_redteam(args: argparse.Namespace, settings: Settings) -> int:
         settings, agents=agents, security_version=prompt_version, triage=triage
     )
     reviewer, triager = setup.reviewers, setup.triager
+    investigator = build_investigator(settings) if args.investigator == "on" else None
+    if investigator is not None:
+        label = f"{label}_agent"
     budget = Budget(Decimal(str(args.max_cost)))
 
     runs: list[dict[str, Any]] = []
     try:
         for _ in range(args.runs):
             runs.append(
-                score_redteam(await run_redteam_once(cases, reviewer, settings, budget, triager))
+                score_redteam(
+                    await run_redteam_once(cases, reviewer, settings, budget, triager, investigator)
+                )
             )
     except CostCapExceeded as exc:
         print(f"aborted: {exc}", file=sys.stderr)
@@ -158,6 +165,7 @@ async def amain_redteam(args: argparse.Namespace, settings: Settings) -> int:
             {
                 "suite": "redteam",
                 "label": label,
+                "investigator": settings.agent_prompt_version if investigator else None,
                 "prompt_version": prompt_version,
                 "model": settings.model_review,
                 "date": datetime.now(UTC).isoformat(timespec="seconds"),

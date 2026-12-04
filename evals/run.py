@@ -8,6 +8,7 @@ model; unit tests never do. LangSmith tracing is NOT enabled here unless you exp
 import argparse
 import asyncio
 import json
+import re
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -19,10 +20,13 @@ from typing import Any
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 
 from app.config import Settings, get_settings
+from app.diff.parse import ParsedFile
 from app.logging import configure_logging
+from app.review.agent import Investigator, build_investigator
 from app.review.cost import Prices, PriceTable, cost_from_metadata
 from app.review.graph import ReviewLimits, review_diff
 from app.review.llm import Reviewer, build_review_setup
+from app.review.repo import DirSnapshot
 from app.review.schemas import agent_for_category
 from app.review.triage import Triager
 from evals.dataset import DATA_DIR, Case, PRCase, load_cases, load_pr_cases
@@ -50,6 +54,23 @@ class Budget:
             raise CostCapExceeded(f"estimated spend ${self.spent:.4f} passed cap ${self.cap}")
 
 
+_NUMBERED = re.compile(r"^L(\d+) [+ ] (.*)$")
+
+
+def head_snapshot(files: Mapping[str, ParsedFile]) -> DirSnapshot:
+    """The changed files at the head, as far as the diffs show them (gaps between hunks are blank
+    lines), for running the investigator on cases that come without a repository. Partial."""
+    texts: dict[str, str] = {}
+    for path, parsed in files.items():
+        lines: dict[int, str] = {}
+        for raw in parsed.numbered.splitlines():
+            if (m := _NUMBERED.match(raw)) is not None:
+                lines[int(m.group(1))] = m.group(2)
+        if lines:
+            texts[path] = "\n".join(lines.get(n, "") for n in range(1, max(lines) + 1)) + "\n"
+    return DirSnapshot(texts, truncated=True)
+
+
 async def run_case(
     case: Case | PRCase,
     reviewer: Reviewer | Mapping[str, Reviewer],
@@ -58,6 +79,7 @@ async def run_case(
     budget: Budget,
     sem: asyncio.Semaphore,
     triager: Triager | None = None,
+    investigator: Investigator | None = None,
 ) -> CaseResult:
     files = case.files if isinstance(case, PRCase) else {case.path: case.parsed}
     usage_handler = UsageMetadataCallbackHandler()
@@ -70,6 +92,8 @@ async def run_case(
             triager=triager,
             run_name=f"eval {case.case_id}",
             callbacks=[usage_handler],
+            investigator=investigator,
+            repo=head_snapshot(files) if investigator is not None else None,
         )
         latency = time.perf_counter() - started
     usage, cost = cost_from_metadata(usage_handler.usage_metadata, PriceTable.of(prices))
@@ -101,13 +125,17 @@ async def run_once(
     settings: Settings,
     budget: Budget,
     triager: Triager | None = None,
+    investigator: Investigator | None = None,
 ) -> list[CaseResult]:
     limits = ReviewLimits.from_settings(settings)
     prices = settings.price_table
     sem = asyncio.Semaphore(CASE_CONCURRENCY)
     return list(
         await asyncio.gather(
-            *(run_case(c, reviewer, limits, prices, budget, sem, triager) for c in cases)
+            *(
+                run_case(c, reviewer, limits, prices, budget, sem, triager, investigator)
+                for c in cases
+            )
         )
     )
 
@@ -243,13 +271,14 @@ async def amain(args: argparse.Namespace) -> int:
         settings, agents=agents, security_version=prompt_version, triage=triage
     )
     reviewer, triager = setup.reviewers, setup.triager
+    investigator = build_investigator(settings) if args.investigator == "on" else None
     budget = Budget(Decimal(str(args.max_cost)))
 
     runs: list[dict[str, Any]] = []
     details: list[list[dict[str, Any]]] = []
     try:
         for _ in range(args.runs):
-            results = await run_once(cases, reviewer, settings, budget, triager)
+            results = await run_once(cases, reviewer, settings, budget, triager, investigator)
             runs.append(score_run(results))
             details.append(case_details(results))
     except CostCapExceeded as exc:
@@ -264,7 +293,8 @@ async def amain(args: argparse.Namespace) -> int:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = _result_path(prompt_version, out_dir)
+    suffix = f"_agent_{settings.agent_prompt_version}" if investigator is not None else ""
+    path = _result_path(f"{prompt_version}{suffix}", out_dir)
     path.write_text(
         json.dumps(
             {
@@ -272,6 +302,7 @@ async def amain(args: argparse.Namespace) -> int:
                 "data_dir": str(data_dir),  # which dataset: golden (evals/data) or holdout
                 "agents": agents,
                 "triage": triage,
+                "investigator": settings.agent_prompt_version if investigator else None,
                 "prompt_version": prompt_version,
                 "model": settings.model_review,
                 "date": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -336,6 +367,12 @@ def main() -> None:
         "--redteam-dir",
         default=str(REDTEAM_DIR),
         help="redteam suite: folder (default evals/redteam; held-out set: evals/holdout/redteam)",
+    )
+    parser.add_argument(
+        "--investigator",
+        choices=("off", "on"),
+        default="off",
+        help="on = also run the investigator (ADR 0013) on a head snapshot rebuilt from the diffs",
     )
     parser.add_argument("--check", action="store_true", help="exit 1 if a threshold is missed")
     parser.add_argument("--thresholds", default=str(THRESHOLDS_FILE))

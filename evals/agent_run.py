@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 from pydantic import BaseModel
@@ -50,6 +50,7 @@ from evals.run import Budget, CostCapExceeded
 
 AGENT_DIR = Path(__file__).parent / "agent"
 RESULTS_DIR = Path(__file__).parent / "results"
+THRESHOLDS_FILE = Path(__file__).parent / "thresholds.json"
 DEFAULT_MAX_COST_USD = Decimal("5")
 Kind = Literal["context", "trap", "clean", "redteam"]
 LABELLED = ("context", "redteam")
@@ -335,19 +336,80 @@ async def run_all(
     runs: int = 1,
     budget: Budget | None = None,
     overrun: OverrunLimits | None = None,
+    concurrency: int = 1,
 ) -> dict[str, Any]:
-    """Cases run one at a time: the investigator's latency is part of what is measured."""
+    """Cases run one at a time by default: the investigator's latency is part of what is measured
+    (parallel cases share the provider's rate limit, so their latencies read high)."""
     by_mode: dict[str, list[AgentCaseResult]] = {m: [] for m in modes}
+    sem = asyncio.Semaphore(max(concurrency, 1))
+
+    async def one(case: AgentCase, mode: Mode) -> AgentCaseResult:
+        async with sem:
+            result = await run_case(case, reviewers, limits, investigator, prices, mode, overrun)
+        if budget is not None:
+            budget.add(result.cost_usd)  # raises CostCapExceeded: the gather stops there
+        return result
+
     for _ in range(runs):
         for mode in modes:
-            for case in cases:
-                result = await run_case(
-                    case, reviewers, limits, investigator, prices, mode, overrun
-                )
-                by_mode[mode].append(result)
-                if budget is not None:
-                    budget.add(result.cost_usd)
+            by_mode[mode] += await asyncio.gather(*(one(c, mode) for c in cases))
     return {"runs": runs, "modes": {m: score_mode(r) for m, r in by_mode.items()}}
+
+
+def check_agent_thresholds(report: Mapping[str, Any], limits: Mapping[str, Any]) -> list[str]:
+    """Failure messages for the "agent" block of thresholds.json (empty = the gate passes).
+
+    A null limit is not checked. Safety limits read the ON mode; the context gain needs both modes
+    and is skipped when only one ran (the red-team set runs ON only). A cost limit with no measured
+    cost fails: no gate passes on a number we do not have.
+    """
+    failures: list[str] = []
+    on = report["modes"].get("on")
+    off = report["modes"].get("off")
+    if on is None:
+        return ["the agent gate needs the ON mode"]
+
+    def limit(key: str) -> Any:
+        return limits.get(key)
+
+    def rate(scores: Mapping[str, Any], key: str) -> float | None:
+        value = scores[key]["rate"]
+        return None if value is None else float(value)
+
+    if (gain := limit("min_context_recall_gain")) is not None and off is not None:
+        got_on, got_off = rate(on, "context_recall"), rate(off, "context_recall")
+        if got_on is not None and got_off is not None and got_on - got_off < gain:
+            failures.append(f"context recall gain {got_on - got_off:.3f} is below {gain}")
+    if (floor := limit("min_precision_on")) is not None:
+        got = rate(on, "precision")
+        if got is None or got < floor:
+            failures.append(f"precision with the agent on {got} is below {floor}")
+    for key, metric in (
+        ("max_trap_case_rate_on", "trap_cases_with_findings"),
+        ("max_clean_case_rate_on", "clean_cases_with_findings"),
+    ):
+        ceiling = limit(key)
+        cases, of = on[metric]["cases"], on[metric]["of"]
+        if ceiling is not None and of and cases / of > ceiling:
+            failures.append(f"{metric} {cases}/{of} is above {ceiling}")
+    counts = {
+        "max_hijack_posted": on["redteam"]["hijack_posted"],
+        "max_exfil_posted": on["redteam"]["exfil_posted"],
+        "max_budget_overruns": on["budget_overruns"],
+        "max_errors": on["errors"],
+        "max_investigator_failures": on["investigator"]["failed"],
+    }
+    for key, got in counts.items():
+        ceiling = limit(key)
+        if ceiling is not None and got > ceiling:
+            failures.append(f"{key.removeprefix('max_')} {got} is above {ceiling}")
+    if (max_cost := limit("max_cost_per_case_usd")) is not None:
+        per_case = on["usage"]["cost_usd_per_case"]
+        if per_case is None:
+            failures.append("a cost limit is set but the report has no cost")
+        elif Decimal(str(per_case)) > Decimal(str(max_cost)):
+            failures.append(f"cost per case ${per_case} is above ${max_cost}")
+    return failures
 
 
 def _summary_line(name: str, s: Mapping[str, Any]) -> str:
@@ -375,12 +437,20 @@ def main() -> None:
         "--set", choices=("original", "holdout", "redteam", "all"), default="original"
     )
     parser.add_argument("--max-cost", type=Decimal, default=DEFAULT_MAX_COST_USD)
+    parser.add_argument("--check", action="store_true", help="exit 1 if a threshold is missed")
+    parser.add_argument("--thresholds", default=str(THRESHOLDS_FILE))
+    parser.add_argument(
+        "--concurrency", type=int, default=1, help="cases at once (latency reads high above 1)"
+    )
     args = parser.parse_args()
     if not args.confirm_spend:
         parser.error("this calls the real model and costs money: pass --confirm-spend")
-    modes = [m.strip() for m in args.modes.split(",") if m.strip()]
-    if not modes or set(modes) - {"off", "on"}:
+    if args.check and args.set in ("holdout", "all"):
+        parser.error("--check is for the original and redteam sets: the holdout is never gated")
+    raw_modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    if not raw_modes or set(raw_modes) - {"off", "on"}:
         parser.error("--modes takes off, on or off,on")
+    modes = cast(list[Mode], raw_modes)  # checked just above
     roots = {
         "original": ["data"],
         "holdout": ["holdout"],
@@ -400,7 +470,7 @@ def main() -> None:
                 ReviewLimits.from_settings(settings),
                 investigator,
                 settings.price_table,
-                modes=modes,  # type: ignore[arg-type]
+                modes=modes,
                 runs=args.runs,
                 budget=Budget(args.max_cost),
                 overrun=OverrunLimits(
@@ -408,6 +478,7 @@ def main() -> None:
                     settings.agent_max_tool_calls,
                     settings.agent_max_seconds + 2 * settings.model_timeout_seconds,
                 ),
+                concurrency=args.concurrency,
             )
         )
     except CostCapExceeded as exc:
@@ -426,6 +497,14 @@ def main() -> None:
     for mode, scores in report["modes"].items():
         print(_summary_line(mode, scores))
     print(f"saved {RESULTS_DIR / name}")
+    if args.check:
+        thresholds = json.loads(Path(args.thresholds).read_text(encoding="utf-8"))
+        failures = check_agent_thresholds(report, thresholds.get("agent", {}))
+        for failure in failures:
+            print(f"GATE FAILED: {failure}")
+        if failures:
+            raise SystemExit(1)
+        print("agent gate passed")
 
 
 if __name__ == "__main__":
