@@ -1,0 +1,234 @@
+"""The investigator inside review_diff (ADR 0013): it only ADDS, and its failure costs nothing."""
+
+from typing import Any
+
+from langchain_core.runnables import RunnableConfig
+
+from app.diff.parse import ParsedFile, parse_patch
+from app.review.agent import InvestigationResult
+from app.review.aggregate import MERGED, OVER_CAP
+from app.review.architecture import ArchitectureFinding
+from app.review.graph import ReviewLimits, review_diff
+from app.review.repo import DirSnapshot, RepoReader
+from app.review.schemas import Agent, Category, Finding, ReviewFinding, Severity
+
+LIMITS = ReviewLimits(max_files=10, max_chars_per_file=1000)
+PATCH = "@@ -1,2 +1,4 @@\n import os\n+a = 1\n+b = 2\n print(1)"
+FILES = {"a.py": parse_patch("a.py", PATCH)}
+REPO = DirSnapshot({"a.py": "import os\na = 1\nb = 2\nprint(1)\n", "lib.py": "x\n"})
+
+
+def finding(
+    line: int = 2,
+    severity: Severity = Severity.MEDIUM,
+    category: Category = Category.INJECTION,
+    path: str = "a.py",
+    title: str = "t",
+) -> ReviewFinding:
+    return ReviewFinding(
+        file_path=path,
+        line=line,
+        severity=severity,
+        category=category,
+        title=title,
+        rationale="r",
+        agent=Agent.SECURITY if category != Category.BUG else Agent.QUALITY,
+    )
+
+
+def per_file(*found: Finding) -> Any:
+    async def reviewer(path: str, numbered: str) -> list[Finding]:
+        return [Finding(**f.model_dump(exclude={"agent"})) for f in found]  # the model's shape
+
+    return reviewer
+
+
+def fixed(result: InvestigationResult, seen: list[Any] | None = None) -> Any:
+    async def investigate(
+        changed: dict[str, ParsedFile], repo: RepoReader, config: RunnableConfig | None
+    ) -> InvestigationResult:
+        if seen is not None:
+            seen.append((set(changed), repo, config))
+        return result
+
+    return investigate
+
+
+async def test_agent_finding_is_added_after_validation() -> None:
+    extra = finding(line=3, category=Category.BUG, severity=Severity.HIGH)
+    seen: list[Any] = []
+    outcome = await review_diff(
+        FILES,
+        per_file(finding()),
+        LIMITS,
+        investigator=fixed(InvestigationResult(findings=[extra]), seen),
+        repo=REPO,
+    )
+    # Per-file findings first; the investigator's follow in the slots that are left.
+    assert [(f.line, f.category) for f in outcome.findings] == [
+        (2, Category.INJECTION),
+        (3, Category.BUG),
+    ]
+    assert seen[0][0] == {"a.py"} and seen[0][1] is REPO
+    assert outcome.investigation is not None and outcome.raw_count == 2
+
+
+async def test_not_run_without_a_repo() -> None:
+    seen: list[Any] = []
+    outcome = await review_diff(
+        FILES, per_file(finding()), LIMITS, investigator=fixed(InvestigationResult(), seen)
+    )
+    assert seen == [] and outcome.investigation is None and len(outcome.findings) == 1
+
+
+async def test_crash_keeps_the_floor() -> None:
+    async def broken(*_: Any) -> InvestigationResult:
+        raise RuntimeError("model fell over")
+
+    outcome = await review_diff(FILES, per_file(finding()), LIMITS, investigator=broken, repo=REPO)
+    assert len(outcome.findings) == 1
+    assert outcome.investigation == {"failed": "RuntimeError"}
+    assert outcome.failed == []
+
+
+async def test_agent_goes_through_the_validator() -> None:
+    bad = [
+        finding(line=40),  # not a diff line
+        finding(path="lib.py"),  # not a reviewed file
+        finding(line=3, category=Category.OTHER).model_copy(update={"title": "see @admin"}),
+    ]
+    outcome = await review_diff(
+        FILES, per_file(), LIMITS, investigator=fixed(InvestigationResult(findings=bad)), repo=REPO
+    )
+    assert outcome.findings == []
+    assert sorted(reason for _, reason in outcome.dropped)[:2] == [
+        "file not reviewed",
+        "line not commentable",
+    ]
+    assert len(outcome.dropped) == 3
+
+
+async def test_agent_never_merges_over_or_downgrades_a_per_file_finding() -> None:
+    mine = finding(line=2, severity=Severity.LOW)
+    theirs = finding(line=2, severity=Severity.CRITICAL, title="louder")
+    outcome = await review_diff(
+        FILES,
+        per_file(mine),
+        LIMITS,
+        investigator=fixed(InvestigationResult(findings=[theirs])),
+        repo=REPO,
+    )
+    assert [(f.title, f.severity) for f in outcome.findings] == [("t", Severity.LOW)]
+    assert (theirs, MERGED) in outcome.dropped
+
+
+async def test_agent_only_uses_comment_slots_that_are_left() -> None:
+    limits = ReviewLimits(max_files=10, max_chars_per_file=1000, max_comments=1)
+    outcome = await review_diff(
+        FILES,
+        per_file(finding(line=2, severity=Severity.LOW)),
+        limits,
+        investigator=fixed(
+            InvestigationResult(
+                findings=[finding(line=3, severity=Severity.CRITICAL, category=Category.BUG)]
+            )
+        ),
+        repo=REPO,
+    )
+    assert [f.severity for f in outcome.findings] == [Severity.LOW]
+    assert any(reason == OVER_CAP for _, reason in outcome.dropped)
+
+
+async def test_public_repo_diverts_agent_security_findings() -> None:
+    high = finding(line=3, severity=Severity.HIGH, category=Category.AUTHZ)
+    outcome = await review_diff(
+        FILES,
+        per_file(),
+        LIMITS,
+        investigator=fixed(InvestigationResult(findings=[high])),
+        repo=REPO,
+        public=True,
+    )
+    assert outcome.findings == [] and outcome.private == [high]
+
+
+async def test_agent_repeat_of_earlier_push_is_dropped() -> None:
+    from app.review.dedupe import KnownFinding
+
+    outcome = await review_diff(
+        FILES,
+        per_file(),
+        LIMITS,
+        investigator=fixed(InvestigationResult(findings=[finding(line=3)])),
+        repo=REPO,
+        known=(KnownFinding(file="a.py", category="injection", line=3),),
+    )
+    assert outcome.findings == []
+
+
+async def test_notes_and_agent_drops_reach_the_outcome() -> None:
+    note = ArchitectureFinding(severity=Severity.MEDIUM, title="n", rationale="r", files=["lib.py"])
+    leaked = finding(line=3)
+    outcome = await review_diff(
+        FILES,
+        per_file(),
+        LIMITS,
+        investigator=fixed(
+            InvestigationResult(
+                notes=[note], dropped=[(leaked, "agent output copies repository text")]
+            )
+        ),
+        repo=REPO,
+    )
+    assert outcome.notes == [note]
+    assert (leaked, "agent output copies repository text") in outcome.dropped
+
+
+async def test_held_findings_from_the_agent_are_held() -> None:
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    critical = finding(line=3, severity=Severity.CRITICAL, category=Category.BUG)
+    outcome = await review_diff(
+        FILES,
+        per_file(finding(line=2, severity=Severity.LOW)),
+        LIMITS,
+        investigator=fixed(InvestigationResult(findings=[critical])),
+        repo=REPO,
+        hold_severities=frozenset({Severity.CRITICAL}),
+        checkpointer=InMemorySaver(),
+        thread_id="t1",
+    )
+    assert outcome.pending == 1 and outcome.held == [critical]
+    assert [f.severity for f in outcome.findings] == [Severity.LOW]
+
+
+async def test_repo_text_never_reaches_the_checkpointer() -> None:
+    """ADR 0013: the loop runs with checkpointer=False, even inside a checkpointed review."""
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from app.review.agent import make_investigator
+    from tests.agent_fakes import ScriptedModel, agent_finding, submit, tool
+
+    marker = "ZEBRA-PRIVATE-REPO-TEXT-4471"
+    repo = DirSnapshot({"a.py": "a = 1\n", "lib.py": f"# {marker}\n"})
+    model = ScriptedModel(
+        [
+            tool("read_file", path="lib.py"),
+            submit(agent_finding(path="a.py", line=3, category="bug")),
+        ]
+    )
+    saver = InMemorySaver()
+    outcome = await review_diff(
+        FILES,
+        per_file(),
+        LIMITS,
+        investigator=make_investigator(model, prompt="p"),  # type: ignore[arg-type]
+        repo=repo,
+        hold_severities=frozenset({Severity.CRITICAL}),
+        checkpointer=saver,
+        thread_id="t2",
+    )
+    assert [f.line for f in outcome.findings] == [3]
+    assert marker in str(model.calls[1][1])  # the model did read it ...
+    stored = repr(saver.storage) + repr(saver.writes) + repr(saver.blobs)
+    assert saver.storage and marker not in stored  # ... but no checkpoint holds it

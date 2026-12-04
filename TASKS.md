@@ -474,7 +474,7 @@ conditions · dependency injection / Protocols · tarfile safety (tar bombs, sym
 - [x] 12.2 `feat/agent-snapshot`: `RepoReader` protocol + `DirSnapshot` (app/review/repo.py); tarball snapshot
       (app/github/snapshot.py) with caps, Location-host allowlist, no token on the second GET. Tests: tar bomb, symlink,
       `../` member, binary, caps, respx 302.
-- [ ] 12.3 `feat/agent-loop`: tools (read_file, list_dir, search_text literal, find_symbol), budgets, subgraph without
+- [x] 12.3 `feat/agent-loop`: tools (read_file, list_dir, search_text literal, find_symbol), budgets, subgraph without
       checkpointer, `agent_v1.md`, output check (secret patterns, verbatim copy from non-diff files), wiring into
       `review_diff` and the handler, usage into `cost_usd`. Tests with a fake tool-calling model: budget stop, forced
       submit, bad args, tool error, agent crash -> floor still posts; held and public paths unchanged.

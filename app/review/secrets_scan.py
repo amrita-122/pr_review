@@ -94,3 +94,10 @@ def scan_file(path: str, parsed: ParsedFile) -> list[ReviewFinding]:
 
 def scan_secrets(files: Mapping[str, ParsedFile]) -> list[ReviewFinding]:
     return [finding for path, parsed in files.items() for finding in scan_file(path, parsed)]
+
+
+def looks_like_secret(text: str) -> bool:
+    """True if any line of `text` holds a known key format or a high-entropy credential value.
+    Used on the investigator's OUTPUT (ADR 0013): it read files outside the diff, so its text must
+    never carry a secret it saw there."""
+    return any(_hit(line) is not None for line in text.splitlines())

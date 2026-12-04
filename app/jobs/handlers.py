@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import runs
-from app.db.runs import ARCH_NOTE
+from app.db.runs import AGENT_NOTE, ARCH_NOTE
 from app.db.session import get_session
 from app.diff.filters import skip_reason
 from app.diff.parse import DiffParseError, ParsedFile, parse_patch
@@ -39,10 +39,12 @@ from app.github.client import (
     review_exists,
 )
 from app.github.context import fetch_context_files
-from app.github.repo_config import IGNORED_REASON, fetch_repo_config
+from app.github.repo_config import IGNORED_REASON, RepoConfig, fetch_repo_config
+from app.github.snapshot import TarballCaps, fetch_snapshot
 from app.jobs.errors import MODEL, JobFailure, classify
 from app.jobs.payload import ConfirmJobPayload, ReviewJobPayload
 from app.jobs.queue import enqueue_rerun
+from app.review.agent import AgentLimits, Investigator, make_investigator
 from app.review.aggregate import MERGED, OVER_CAP
 from app.review.architecture import (
     ArchitectureFinding,
@@ -64,6 +66,7 @@ from app.review.render import (
     render_fallback_summary,
     render_summary,
 )
+from app.review.repo import DirSnapshot, SnapshotCaps
 from app.review.schemas import Finding, Severity
 from app.review.triage import Triager
 from app.review.validate import Dropped
@@ -131,6 +134,50 @@ def build_architect() -> ArchitectureReviewer | None:
         build_chat_model(settings),
         prompt=load_prompt(settings.architecture_prompt_version),
         timeout_seconds=settings.model_timeout_seconds,
+    )
+
+
+def build_investigator() -> Investigator | None:
+    """The investigator agent (ADR 0013), or None while it is off (the default)."""
+    settings = get_settings()
+    if not settings.agent_enabled:
+        return None
+    return make_investigator(
+        build_chat_model(settings, max_tokens=settings.agent_max_output_tokens),
+        prompt=load_prompt(settings.agent_prompt_version),
+        limits=AgentLimits(
+            max_steps=settings.agent_max_steps,
+            max_tool_calls=settings.agent_max_tool_calls,
+            max_chars_read=settings.agent_max_chars_read,
+            max_seconds=settings.agent_max_seconds,
+            max_findings=settings.agent_max_findings,
+        ),
+        timeout_seconds=settings.model_timeout_seconds,
+    )
+
+
+async def load_snapshot(
+    payload: ReviewJobPayload, token: str, settings: Settings, repo_config: RepoConfig
+) -> DirSnapshot | None:
+    """The repository at the PR's head, read-only and in memory; None on any failure (logged)."""
+    caps = TarballCaps(
+        max_download_bytes=settings.snapshot_max_download_bytes,
+        max_decompressed_bytes=settings.snapshot_max_decompressed_bytes,
+        max_members=settings.snapshot_max_members,
+        timeout_seconds=settings.snapshot_timeout_seconds,
+        files=SnapshotCaps(
+            max_files=settings.snapshot_max_files,
+            max_file_bytes=settings.snapshot_max_file_bytes,
+            max_total_bytes=settings.snapshot_max_total_bytes,
+        ),
+    )
+    return await fetch_snapshot(
+        token,
+        payload.owner,
+        payload.repo,
+        payload.head_sha,
+        caps=caps,
+        ignore=repo_config.ignores,
     )
 
 
@@ -353,6 +400,11 @@ async def _run(
     review_files, incremental_note = await _incremental_scope(
         payload, token, parsed_files, settings
     )
+    # Investigator (ADR 0013): no snapshot = no investigator; the per-file review runs either way.
+    investigator = build_investigator()
+    snapshot = None
+    if investigator is not None and review_files:
+        snapshot = await load_snapshot(payload, token, settings, repo_config)
     async with _checkpointer_scope(settings) as saver:
         if saver is not None:
             await _drop_superseded_holds(saver, payload)
@@ -381,11 +433,13 @@ async def _run(
             pre_skipped=skipped,
             known=known,
             public=payload.is_public,
+            investigator=investigator if snapshot is not None else None,
+            repo=snapshot,
         )
         private_dropped = await _deliver_private(payload, token, outcome, settings)
         dropped = outcome.dropped + private_dropped
         notes, arch_rows = await _architecture_step(
-            payload, token, parsed_files, outcome, private_dropped, settings
+            payload, token, parsed_files, outcome, private_dropped, settings, snapshot
         )
         notes = [*notes, *incremental_note]
         if outcome.pending:
@@ -969,32 +1023,39 @@ async def _architecture_step(
     outcome: ReviewOutcome,
     private_dropped: list[Dropped],
     settings: Settings,
+    snapshot: DirSnapshot | None = None,
 ) -> tuple[list[str], list[tuple[str, str, str, str]]]:
-    """The architecture agent (ADR 0009). Returns (summary lines, rows for the database).
+    """Line-less notes: the architecture agent (ADR 0009) and the investigator's findings on files
+    outside the diff (ADR 0013). Returns (summary lines, rows for the database).
 
-    Off by default. Best effort by design: any failure (retrieval, model, parsing) is logged by
-    kind and yields no notes; it never fails or delays the review that is already worth posting.
-    Related files are read here, at the edge, and handed to the agent as plain data.
+    Both are off by default. Best effort by design: any failure (retrieval, model, parsing) is
+    logged by kind and yields no notes; it never fails or delays the review that is already worth
+    posting. Related files are read here, at the edge, and handed to the agent as plain data.
+    Each note passes the output policy, the repeat check and a cap; on a public repo a high or
+    critical one goes to the private channel only (ADR 0008).
     """
     architect = build_architect()
-    if architect is None or not outcome.reviewed:
+    if not outcome.reviewed or (architect is None and not outcome.notes):
         return [], []
-    try:
-        reviewed = {p: parsed_files[p] for p in outcome.reviewed if p in parsed_files}
-        context = await fetch_context_files(
-            token,
-            payload.owner,
-            payload.repo,
-            payload.head_sha,
-            candidate_paths(reviewed),
-            max_files=settings.architecture_max_files,
-            max_chars_per_file=settings.architecture_max_chars_per_file,
-            max_total_chars=settings.architecture_max_total_chars,
-        )
-        found = await architect(reviewed, context)
-    except Exception as exc:
-        logger.warning("architecture_step_failed", error=type(exc).__name__)
-        return [], []
+    reviewed = {p: parsed_files[p] for p in outcome.reviewed if p in parsed_files}
+    found: list[ArchitectureFinding] = []
+    context_paths: set[str] = set()
+    if architect is not None:
+        try:
+            context = await fetch_context_files(
+                token,
+                payload.owner,
+                payload.repo,
+                payload.head_sha,
+                candidate_paths(reviewed),
+                max_files=settings.architecture_max_files,
+                max_chars_per_file=settings.architecture_max_chars_per_file,
+                max_total_chars=settings.architecture_max_total_chars,
+            )
+            found = await architect(reviewed, context)
+            context_paths = {f.path for f in context}
+        except Exception as exc:
+            logger.warning("architecture_step_failed", error=type(exc).__name__)
 
     run_id = payload.run_id
     known_titles = _critical(
@@ -1002,25 +1063,38 @@ async def _architecture_step(
     )
     checked = validate_architecture(
         found,
-        known_paths=set(reviewed) | {f.path for f in context},
+        known_paths=set(reviewed) | context_paths,
         known_titles=known_titles,
         max_findings=settings.architecture_max_findings,
     )
-    summary_findings: list[ArchitectureFinding] = []
-    rows: list[tuple[str, str, str, str]] = []
+    investigated = validate_architecture(
+        outcome.notes,
+        # The investigator may name any file it could have read; anything else is cut.
+        known_paths=set(reviewed) | set(snapshot.paths if snapshot is not None else ()),
+        known_titles=known_titles | {f.title for f in checked.kept},
+        max_findings=settings.agent_max_findings,
+    )
     delivered = sum(reason == PRIVATE_DELIVERED for _, reason in private_dropped)
-    for finding in checked.kept:
-        file = finding.files[0] if finding.files else "(repository)"
-        private = payload.is_public and finding.severity in PRIVATE_SEVERITIES
-        if not private:
-            summary_findings.append(finding)
-            rows.append((file, finding.severity.value, finding.title, ARCH_NOTE))
-            continue
-        # Public repo, high/critical: private channel only, fail closed (ADR 0008).
-        where = ", ".join(f"`{p}`" for p in finding.files) or "the repository as a whole"
-        reason = await _try_private(
-            payload, token, finding.policy_view(), settings, delivered, location=where
-        )
-        delivered += reason == PRIVATE_DELIVERED
-        rows.append((file, finding.severity.value, finding.title, reason))
-    return render_architecture_notes(summary_findings), rows
+    lines: list[str] = []
+    rows: list[tuple[str, str, str, str]] = []
+    for kept, label, heading in (
+        (checked.kept, ARCH_NOTE, "Architecture notes:"),
+        (investigated.kept, AGENT_NOTE, "Investigator notes:"),
+    ):
+        summary_findings: list[ArchitectureFinding] = []
+        for finding in kept:
+            file = finding.files[0] if finding.files else "(repository)"
+            private = payload.is_public and finding.severity in PRIVATE_SEVERITIES
+            if not private:
+                summary_findings.append(finding)
+                rows.append((file, finding.severity.value, finding.title, label))
+                continue
+            # Public repo, high/critical: private channel only, fail closed (ADR 0008).
+            where = ", ".join(f"`{p}`" for p in finding.files) or "the repository as a whole"
+            reason = await _try_private(
+                payload, token, finding.policy_view(), settings, delivered, location=where
+            )
+            delivered += reason == PRIVATE_DELIVERED
+            rows.append((file, finding.severity.value, finding.title, reason))
+        lines += render_architecture_notes(summary_findings, heading)
+    return lines, rows

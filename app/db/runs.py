@@ -703,6 +703,7 @@ def set_private_count(session: Session, run_id: str, count: int) -> None:
 
 ARCH_CATEGORY = "architecture"
 ARCH_NOTE = "architecture note (in the summary)"
+AGENT_NOTE = "investigator note (in the summary)"  # ADR 0013: stored with the architecture rows
 
 
 def save_architecture_rows(
@@ -735,7 +736,7 @@ def known_architecture_titles(
             ReviewRun.pr_number == pr_number,
             ReviewRun.id != exclude_run_id,
             FindingRow.category == ARCH_CATEGORY,
-            FindingRow.drop_reason.in_((ARCH_NOTE, PRIVATE_DELIVERED)),
+            FindingRow.drop_reason.in_((ARCH_NOTE, AGENT_NOTE, PRIVATE_DELIVERED)),
         )
     ).all()
     return set(rows)
