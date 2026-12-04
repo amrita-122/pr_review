@@ -9,8 +9,9 @@ Source-of-truth files — read at the start of every session:
 - TASKS.md — phases, numbered steps, current phase
 - docs/ARCHITECTURE.md — flow, components, data model, trust boundaries
 - docs/decisions/ — ADRs (decisions already made)
-- Phase 10 (TASKS.md) is the current work: hardening + product improvements. Read ADR 0008 (private delivery
-  for public repos) and ADR 0009 (architecture agent) before touching posting or adding agents.
+- Phase 12 (TASKS.md) is the current work: agentic investigator. Read ADR 0013 (amends ADR 0009) before
+  touching the agent, repo snapshot or tools; ADR 0008 (private delivery for public repos) still governs posting.
+  Phase 12 uses the default rule below: I write the app code (the Phase 10 exception does not apply).
 
 ## How to work with me
 - I write the application code. Explain what you did, point me to the right API or

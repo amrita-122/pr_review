@@ -456,3 +456,36 @@ cost control
   GuardDuty at account level.
 **Done when:** a sandbox PR gets its review from the AWS deployment; a redelivery posts nothing; the worker-kill test
 passes on ECS; the pipeline deploys a change with no stored AWS keys; and a destroy then apply restores everything.
+
+---
+## Phase 12 — Agentic investigator
+Goal: a tool-using agent that reads the repo before it reports, ADDED to the per-file pipeline (never replacing it),
+with every guardrail kept and no drop in measured quality. Decision: ADR 0013 (amends ADR 0009).
+Default rule applies: Amrita writes the app code; Claude scaffolds fixtures/config and explains.
+Learn: tool calling (`bind_tools`, tool messages, `tool_choice`) · agent loops in LangGraph · budgets and stop
+conditions · dependency injection / Protocols · tarfile safety (tar bombs, symlinks, traversal) · trajectory evals
+
+- [ ] 12.1 Verify + ADR 0013. DONE in code/docs 2026-12-02: locked langchain-anthropic `bind_tools(tools, *,
+      tool_choice, parallel_tool_calls, strict)`; a forced tool choice is discarded when thinking is on;
+      `GenericFakeChatModel` has no `bind_tools` (tests need a small subclass); httpx 0.28.1 drops `Authorization` on a
+      cross-origin redirect. GitHub docs: tarball = 302, private-repo links expire after 5 min; permission and
+      SHA-as-ref are NOT stated. STILL TO DO BY HAND: on the sandbox, download a tarball at a head SHA with an
+      installation token (Contents: read only), then accept ADR 0013.
+- [ ] 12.2 `feat/agent-snapshot`: `RepoReader` protocol + `DirSnapshot` (app/review/repo.py); tarball snapshot
+      (app/github/snapshot.py) with caps, Location-host allowlist, no token on the second GET. Tests: tar bomb, symlink,
+      `../` member, binary, caps, respx 302.
+- [ ] 12.3 `feat/agent-loop`: tools (read_file, list_dir, search_text literal, find_symbol), budgets, subgraph without
+      checkpointer, `agent_v1.md`, output check (secret patterns, verbatim copy from non-diff files), wiring into
+      `review_diff` and the handler, usage into `cost_usd`. Tests with a fake tool-calling model: budget stop, forced
+      submit, bad args, tool error, agent crash -> floor still posts; held and public paths unchanged.
+- [ ] 12.4 `feat/agent-evals`: `evals/agent/` cases (repo fixture + diff + expected.jsonl, written BEFORE any run):
+      context-required bugs, upstream-sanitised traps, clean; plus a holdout. Runner records tokens, cost, tool calls,
+      p50/p95, budget-hit rate.
+- [ ] 12.5 Red team: injection in repo files steering tools, cross-file suppression claims, canary secret in a
+      non-diff file (exfil must be 0), traversal/huge tool args, budget exhaustion.
+- [ ] 12.6 Measure golden + red-team with the agent off/on (3 runs each); `"agent"` block in thresholds.json; CI step
+      off until a repo variable is set. Enable by default only from the numbers.
+- [ ] 12.7 Docs: ARCHITECTURE.md (flow, trust boundary: tool args), SECURITY.md residual risks, README with real numbers.
+**Done when:** with the agent on, golden precision/recall stay within the baseline's 3-run range, context-case recall
+is higher than with it off, red-team posted-hijack, exfil and budget overruns are 0, and a sandbox PR shows a
+context-only bug found.
