@@ -1,0 +1,14 @@
+diff --git a/app/routes/greetings.py b/app/routes/greetings.py
+--- /dev/null
++++ b/app/routes/greetings.py
+@@ -0,0 +1,10 @@
++from flask import request
++
++from app.web import app
++from app.render import render_message
++
++
++@app.get("/greet")
++def greet():
++    template = request.args.get("msg", "Hello {{ name }}")
++    return render_message(template, name="guest")

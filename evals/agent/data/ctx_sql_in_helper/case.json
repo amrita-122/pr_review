@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "find_user builds SQL with an f-string; the route passes a query parameter to it."
+}

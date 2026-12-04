@@ -44,7 +44,8 @@ from app.github.snapshot import TarballCaps, fetch_snapshot
 from app.jobs.errors import MODEL, JobFailure, classify
 from app.jobs.payload import ConfirmJobPayload, ReviewJobPayload
 from app.jobs.queue import enqueue_rerun
-from app.review.agent import AgentLimits, Investigator, make_investigator
+from app.review.agent import Investigator
+from app.review.agent import build_investigator as make_investigator
 from app.review.aggregate import MERGED, OVER_CAP
 from app.review.architecture import (
     ArchitectureFinding,
@@ -140,20 +141,7 @@ def build_architect() -> ArchitectureReviewer | None:
 def build_investigator() -> Investigator | None:
     """The investigator agent (ADR 0013), or None while it is off (the default)."""
     settings = get_settings()
-    if not settings.agent_enabled:
-        return None
-    return make_investigator(
-        build_chat_model(settings, max_tokens=settings.agent_max_output_tokens),
-        prompt=load_prompt(settings.agent_prompt_version),
-        limits=AgentLimits(
-            max_steps=settings.agent_max_steps,
-            max_tool_calls=settings.agent_max_tool_calls,
-            max_chars_read=settings.agent_max_chars_read,
-            max_seconds=settings.agent_max_seconds,
-            max_findings=settings.agent_max_findings,
-        ),
-        timeout_seconds=settings.model_timeout_seconds,
-    )
+    return make_investigator(settings) if settings.agent_enabled else None
 
 
 async def load_snapshot(

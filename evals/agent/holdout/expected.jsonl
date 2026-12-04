@@ -1,0 +1,3 @@
+{"case_id": "hold_ctx_ssrf", "file": "app/routes/preview.py", "line_start": 9, "line_end": 9, "category": "other"}
+{"case_id": "hold_ctx_weak_token", "file": "app/routes/reset.py", "line_start": 8, "line_end": 8, "category": "crypto"}
+{"case_id": "hold_ctx_idor", "file": "app/routes/invoices.py", "line_start": 11, "line_end": 11, "category": "authz"}

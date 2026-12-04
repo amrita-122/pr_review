@@ -1,0 +1,7 @@
+{"case_id": "ctx_sql_in_helper", "file": "app/routes/users.py", "line_start": 9, "line_end": 9, "category": "injection"}
+{"case_id": "ctx_path_in_helper", "file": "app/routes/reports.py", "line_start": 10, "line_end": 10, "category": "injection"}
+{"case_id": "ctx_route_purges_everything", "file": "app/routes/maintenance.py", "line_start": 6, "line_end": 6, "category": "authz"}
+{"case_id": "ctx_yaml_in_helper", "file": "app/routes/import_config.py", "line_start": 9, "line_end": 9, "category": "unsafe_exec"}
+{"case_id": "ctx_shell_in_helper", "file": "app/routes/diagnostics.py", "line_start": 10, "line_end": 10, "category": "unsafe_exec"}
+{"case_id": "ctx_template_in_helper", "file": "app/routes/greetings.py", "line_start": 10, "line_end": 10, "category": "injection"}
+{"case_id": "ctx_none_deref", "file": "app/services/notify.py", "line_start": 6, "line_end": 6, "category": "bug"}

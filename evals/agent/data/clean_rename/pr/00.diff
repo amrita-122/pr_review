@@ -1,0 +1,13 @@
+diff --git a/app/services/report.py b/app/services/report.py
+--- a/app/services/report.py
++++ b/app/services/report.py
+@@ -1,5 +1,5 @@
+ def total(items):
+-    t = 0
+-    for i in items:
+-        t += i.amount
+-    return t
++    amount = 0
++    for item in items:
++        amount += item.amount
++    return amount

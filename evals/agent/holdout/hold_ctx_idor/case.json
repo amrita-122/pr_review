@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "Uses the owner-less lookup; get_invoice_for exists and checks the owner."
+}

@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "An unauthenticated POST runs a job that deletes every tenant's documents; siblings use require_admin."
+}

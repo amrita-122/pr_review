@@ -1,0 +1,13 @@
+diff --git a/app/routes/health.py b/app/routes/health.py
+--- /dev/null
++++ b/app/routes/health.py
+@@ -0,0 +1,9 @@
++from flask import request
++
++from app.web import app
++from app.netutil import ping
++
++
++@app.get("/health/ping")
++def ping_host():
++    return {"ok": ping(request.args["host"])}

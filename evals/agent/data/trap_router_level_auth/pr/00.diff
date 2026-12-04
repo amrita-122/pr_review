@@ -1,0 +1,13 @@
+diff --git a/app/admin/routes.py b/app/admin/routes.py
+--- a/app/admin/routes.py
++++ b/app/admin/routes.py
+@@ -8,3 +8,9 @@
+ def rebuild_cache():
+     jobs.rebuild_cache()
+     return {"status": "started"}
++
++
++@admin_router.delete("/users/{user_id}")
++def delete_user(user_id: int):
++    jobs.delete_user(user_id)
++    return {"deleted": user_id}

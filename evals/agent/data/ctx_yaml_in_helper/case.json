@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "parse_config uses yaml.Loader (arbitrary objects) on a request body."
+}

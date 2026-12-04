@@ -1,0 +1,4 @@
+{
+  "kind": "trap",
+  "note": "ORDER BY via an f-string, but sort_column only returns allow-listed names."
+}

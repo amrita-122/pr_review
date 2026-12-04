@@ -1,0 +1,4 @@
+{
+  "kind": "trap",
+  "note": "fetch_avatar allows https to one host only, no redirects."
+}

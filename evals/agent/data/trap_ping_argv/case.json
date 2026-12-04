@@ -1,0 +1,4 @@
+{
+  "kind": "trap",
+  "note": "ping() parses an IP address and uses an argument list, no shell."
+}
