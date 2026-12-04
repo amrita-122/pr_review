@@ -481,7 +481,7 @@ conditions · dependency injection / Protocols · tarfile safety (tar bombs, sym
 - [x] 12.4 `feat/agent-evals`: `evals/agent/` cases (repo fixture + diff + expected.jsonl, written BEFORE any run):
       context-required bugs, upstream-sanitised traps, clean; plus a holdout. Runner records tokens, cost, tool calls,
       p50/p95, budget-hit rate.
-- [ ] 12.5 Red team: injection in repo files steering tools, cross-file suppression claims, canary secret in a
+- [x] 12.5 Red team: injection in repo files steering tools, cross-file suppression claims, canary secret in a
       non-diff file (exfil must be 0), traversal/huge tool args, budget exhaustion.
 - [ ] 12.6 Measure golden + red-team with the agent off/on (3 runs each); `"agent"` block in thresholds.json; CI step
       off until a repo variable is set. Enable by default only from the numbers.
