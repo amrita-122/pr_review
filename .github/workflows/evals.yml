@@ -8,6 +8,7 @@ on:
       - "app/review/**"
       - "evals/**"
       - "!evals/holdout/**"  # the held-out set is run by hand, never gated in CI
+      - "!evals/agent/holdout/**"  # same for the investigator's held-out set
       - ".github/workflows/evals.yml"
 
 # Read-only token. Never switch this to pull_request_target: that would hand the API key to
@@ -24,7 +25,7 @@ jobs:
     # Fork PRs get no secrets, so skip them instead of failing.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40  # 15 was enough before the investigator step; it only runs when enabled
     env:
       # Settings requires these, but the eval runner never uses them. Placeholders only.
       GITHUB_APP_ID: "0"
@@ -52,6 +53,16 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: uv run python -m evals.architecture_run --confirm-spend --runs 3 --check --max-cost 3
+      # Investigator gate (ADR 0013, 12.6). OFF until a maintainer sets the repository variable
+      # AGENT_EVAL_ENABLED=true, after 3 measured runs (agent off vs on) have set the null limits in
+      # evals/thresholds.json ("agent"). The red-team set runs ON only; exfil and hijack must be 0.
+      - name: Run the investigator evals (off vs on, then red team; gated by the "agent" thresholds)
+        if: ${{ vars.AGENT_EVAL_ENABLED == 'true' }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          uv run python -m evals.agent_run --confirm-spend --runs 3 --concurrency 4 --check --max-cost 5
+          uv run python -m evals.agent_run --confirm-spend --set redteam --modes on --runs 3 --concurrency 4 --check --max-cost 5
       - uses: actions/upload-artifact@v4
         if: always()
         with:

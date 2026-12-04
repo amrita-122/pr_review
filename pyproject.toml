@@ -60,3 +60,5 @@ select = ["E", "F", "I", "B", "UP", "S"]   # errors, pyflakes, imports, bugbear,
 [tool.mypy]
 python_version = "3.12"
 strict = true
+# Agent eval fixtures (12.4/12.5): sample repos, data only (see the ruff exclude).
+exclude = ["^evals/agent/(data|holdout|redteam)/"]
