@@ -232,3 +232,35 @@ async def test_repo_text_never_reaches_the_checkpointer() -> None:
     assert marker in str(model.calls[1][1])  # the model did read it ...
     stored = repr(saver.storage) + repr(saver.writes) + repr(saver.blobs)
     assert saver.storage and marker not in stored  # ... but no checkpoint holds it
+
+
+async def test_investigator_tokens_reach_the_usage_callback() -> None:
+    """cost_usd comes from the callbacks passed to review_diff: the agent's calls must be in it."""
+    from typing import Any as _Any
+
+    from langchain_core.callbacks import UsageMetadataCallbackHandler
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+
+    from app.review.agent import SUBMIT, make_investigator
+
+    class ToolFake(GenericFakeChatModel):
+        def bind_tools(self, tools: _Any, **kwargs: _Any) -> "ToolFake":  # type: ignore[override]
+            return self
+
+    reply = AIMessage(
+        content="",
+        tool_calls=[{"name": SUBMIT, "args": {"findings": []}, "id": "c1", "type": "tool_call"}],
+        usage_metadata={"input_tokens": 1234, "output_tokens": 56, "total_tokens": 1290},
+        response_metadata={"model_name": "agent-model"},
+    )
+    handler = UsageMetadataCallbackHandler()
+    await review_diff(
+        FILES,
+        per_file(),
+        LIMITS,
+        callbacks=[handler],
+        investigator=make_investigator(ToolFake(messages=iter([reply])), prompt="p"),
+        repo=REPO,
+    )
+    assert handler.usage_metadata["agent-model"]["input_tokens"] == 1234

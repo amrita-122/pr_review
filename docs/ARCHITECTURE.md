@@ -15,6 +15,7 @@ GitHub PR event
       triage (optional: rules, then haiku) → security ∥ quality per file (cheap reviewer for low-risk files)
       validate → aggregate (merge duplicates, sort by severity, cap 25)  — app/review/triage.py, aggregate.py
       validate (file reviewed, line commentable, output policy)
+      investigator ∥ per-file reviewers (Phase 12, AGENT_ENABLED, off by default; see below)
   → before posting: still the PR's head? (GET /pulls/{n}) · already posted? (run.posted_at, then a
     GET /pulls/{n}/reviews scan for this run's hidden marker) — a stale or duplicate review is never posted
   → post ONE review (event=COMMENT)
@@ -33,6 +34,10 @@ GitHub PR event
 | app/logging.py | structlog JSON config; run context bound with contextvars |
 | app/review/cost.py | token usage -> estimated USD (pure) |
 | evals/ | golden set (data/), runner (run.py), matching + metrics (metrics.py), thresholds.json; red-team set from Phase 5 |
+| app/review/repo.py | `RepoReader` protocol + `DirSnapshot` (in-memory, read-only; literal search, find_symbol) — Phase 12 |
+| app/review/agent.py | the investigator: tools, budgets, forced submit, output check — Phase 12 |
+| app/github/snapshot.py | tarball at the head SHA, hand-followed 302, capped streamed parse — Phase 12 |
+| evals/agent_run.py, evals/agent/ | investigator evals: context/trap/clean/red-team cases, off vs on — Phase 12 |
 
 ## Data model (planned; columns added in the phase noted)
 - webhook_deliveries (P1): delivery_id PK, event, action, received_at
@@ -65,6 +70,38 @@ GitHub PR event
 - Also untrusted: the text of `/confirm` comments and who sent them until the worker has checked their
   repository permission with GitHub (the payload's `author_association` is never used).
 - Hence: model output is validated before anything is posted; the App can only comment.
+
+## Investigator (Phase 12, ADR 0013; off by default: AGENT_ENABLED)
+An agent that reads the repository before it reports, ADDED next to the per-file pipeline.
+
+    run_review_job
+      → fetch_snapshot(head_sha)                                         — app/github/snapshot.py
+          GET /repos/{o}/{r}/tarball/{sha} (token) → 302 → Location host must be codeload.github.com
+          → second GET with NO token, streamed, capped → gunzip through a byte cap → tar read as a
+          stream: regular files only, is_safe_path, .review-bot.yml ignores, no binaries, caps
+          → DirSnapshot (memory only). Any failure → None → no investigator, floor only.
+      → review_diff(files, investigator=..., repo=snapshot)
+          triage → [per-file reviewers ∥ investigate]  → validate → gate
+          investigate: a LangGraph loop compiled with checkpointer=False  — app/review/agent.py
+            think (model + bind_tools) → act (our executor: read_file, list_dir, search_text,
+            find_symbol; results in fresh random markers) → … → submit_findings
+            budgets: steps, tool calls, characters read, wall clock → one call forced to submit
+            output check: secret formats, credential values it read, long copies → dropped
+          validate: per-file findings first; the investigator's then pass the same validator, repeat
+            check and ADR 0008 diversion, are dropped if they duplicate a per-file finding, and only
+            fill comment slots that are left. It can ADD, never remove or downgrade.
+      → off-diff findings → notes (architecture-notes path: policy, repeat check, cap, private
+        channel for high/critical on public repos) → "Investigator notes:" in the summary
+
+- Pure core holds: `app/review/` depends on the `RepoReader` protocol only. Evals pass a folder
+  (`DirSnapshot.from_folder`) or, for golden cases with no repo, a head snapshot rebuilt from the diffs.
+- Token usage flows through the same callbacks into `cost_usd`. Stats (steps, tool calls, chars read,
+  budget hit, forced) are logged as counts and returned in `ReviewOutcome.investigation`; the tool
+  trajectory exists in memory only (evals read it to measure steering).
+- Trust boundary additions: the snapshot is the PR author's code at the head (untrusted, like the diff);
+  TOOL ARGUMENTS are model output that untrusted text may have steered, so every tool validates its
+  input, refuses rather than echoes bad arguments, and caps its output; the Location URL of the 302 is a
+  credential (never logged).
 
 ## Observability and evals (Phase 4)
 - `run_id` (uuid) is created per job, bound into every log line (structlog contextvars), stored as
