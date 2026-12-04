@@ -148,12 +148,14 @@ def render_confirmed_summary(findings: list[Finding], public: bool = False) -> s
     return f"{len(findings)} finding(s) confirmed by a maintainer: {detail}.{INLINE_NOTE}"
 
 
-def render_architecture_notes(findings: list["ArchitectureFinding"]) -> list[str]:
+def render_architecture_notes(
+    findings: list["ArchitectureFinding"], heading: str = "Architecture notes:"
+) -> list[str]:
     """The "Architecture notes" section of the summary: design-level findings have no line, so
     they are listed here instead of inline. File names are untrusted and flattened."""
     if not findings:
         return []
-    lines = ["Architecture notes:"]
+    lines = [heading]
     for finding in findings:
         files = ", ".join(f"`{_inline(name)}`" for name in finding.files)
         where = f" (files: {files})" if files else ""

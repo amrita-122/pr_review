@@ -71,6 +71,24 @@ class Settings(BaseSettings):
     architecture_max_chars_per_file: int = 8_000
     architecture_max_total_chars: int = 40_000  # all related files together
     architecture_max_findings: int = 5
+    # Investigator agent (ADR 0013): reads a tarball snapshot of the repo with read-only tools and
+    # can only ADD findings. Off until golden, context and red-team numbers justify it (12.6).
+    agent_enabled: bool = False
+    agent_prompt_version: str = "agent_v1"
+    agent_max_steps: int = Field(default=12, ge=1)  # model calls (+1 forced submit)
+    agent_max_tool_calls: int = Field(default=30, ge=1)
+    agent_max_chars_read: int = Field(default=120_000, ge=1_000)  # all tool results together
+    agent_max_seconds: float = Field(default=120.0, gt=0)  # soft; then one forced submit
+    agent_max_findings: int = Field(default=8, ge=1)
+    agent_max_output_tokens: int = Field(default=4096, ge=256)
+    # Snapshot caps (app/github/snapshot.py). Hitting a file cap keeps a partial snapshot.
+    snapshot_max_download_bytes: int = Field(default=50_000_000, ge=1)
+    snapshot_max_decompressed_bytes: int = Field(default=300_000_000, ge=1)
+    snapshot_max_members: int = Field(default=50_000, ge=1)
+    snapshot_max_files: int = Field(default=5_000, ge=1)
+    snapshot_max_file_bytes: int = Field(default=200_000, ge=1)
+    snapshot_max_total_bytes: int = Field(default=30_000_000, ge=1)
+    snapshot_timeout_seconds: float = Field(default=60.0, gt=0)
     # Deterministic secret scan of added lines before validation (10.32). Off until its false-alarm
     # rate is measured on real diffs.
     secret_scan_enabled: bool = False
@@ -155,6 +173,20 @@ class Settings(BaseSettings):
             versions["TRIAGE_PROMPT_VERSION"] = self.triage_prompt_version
         if self.architecture_agent_enabled:
             versions["ARCHITECTURE_PROMPT_VERSION"] = self.architecture_prompt_version
+        if self.agent_enabled:
+            versions["AGENT_PROMPT_VERSION"] = self.agent_prompt_version
+            # Snapshot, then the loop (soft limit + one forced call + one in flight), must end
+            # well before the job deadline, or the deadline kills the whole review.
+            worst = (
+                self.snapshot_timeout_seconds
+                + self.agent_max_seconds
+                + 2 * self.model_timeout_seconds
+            )
+            if worst >= self.job_deadline_seconds:
+                raise ValueError(
+                    "SNAPSHOT_TIMEOUT_SECONDS + AGENT_MAX_SECONDS + 2 * MODEL_TIMEOUT_SECONDS "
+                    "must stay below JOB_DEADLINE_SECONDS"
+                )
         for name, version in versions.items():
             if not _PROMPT_NAME.fullmatch(version) or not (_PROMPT_DIR / f"{version}.md").is_file():
                 raise ValueError(f"{name}={version!r} does not match a file in app/review/prompts")

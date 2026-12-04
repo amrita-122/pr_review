@@ -7,14 +7,18 @@ from typing import Annotated, Any, TypedDict
 
 import structlog
 from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
 from app.config import Settings
 from app.diff.parse import ParsedFile
-from app.review.aggregate import OVER_CAP, SEVERITY_RANK, aggregate
+from app.review.agent import InvestigationResult, Investigator
+from app.review.aggregate import MERGED, OVER_CAP, SEVERITY_RANK, _same_problem, aggregate
+from app.review.architecture import ArchitectureFinding
 from app.review.dedupe import KnownFinding, drop_repeats
 from app.review.llm import Reviewer, reviewer_key
+from app.review.repo import RepoReader
 from app.review.schemas import Agent, Finding, ReviewFinding, Severity
 from app.review.secrets_scan import scan_secrets
 from app.review.triage import Risk, Triager, rule_risk
@@ -63,6 +67,8 @@ class ReviewOutcome:
     risk: dict[str, str] = field(
         default_factory=dict
     )  # triage verdict per file (empty = no triage)
+    notes: list[ArchitectureFinding] = field(default_factory=list)  # investigator, off-diff
+    investigation: dict[str, Any] | None = None  # investigator stats; None = it did not run
 
 
 class ReviewState(TypedDict):
@@ -76,6 +82,12 @@ class ReviewState(TypedDict):
     private: list[Finding]  # public repo: security findings that must never be PR text
     dropped: list[Dropped]
     pre_skipped: list[tuple[str, str]]  # files skipped before the graph ran (lockfiles, binaries)
+    # Investigator (ADR 0013). Kept apart from `findings` so it can only ADD: it never wins a
+    # merge against, or takes a comment slot from, a per-file finding.
+    agent_findings: list[Finding]
+    agent_notes: list[ArchitectureFinding]
+    agent_dropped: list[Dropped]
+    investigation: dict[str, Any] | None
 
 
 class FileTask(TypedDict):
@@ -126,12 +138,14 @@ def _triage(triager: Triager | None) -> Any:
     return triage
 
 
-def _fan_out(agents: list[str]) -> Any:
-    def fan_out(state: ReviewState) -> list[Send] | str:
-        """One `Send` per (file, agent): LangGraph runs these review_file calls in parallel."""
+def _fan_out(agents: list[str], investigate: bool = False) -> Any:
+    def fan_out(state: ReviewState) -> list[Send | str] | str:
+        """One `Send` per (file, agent): LangGraph runs these review_file calls in parallel. The
+        investigator, when on, runs in the same step, next to them."""
         if not state["to_review"]:
             return "validate"
-        return [
+        extra: list[Send | str] = ["investigate"] if investigate else []
+        return extra + [
             Send(
                 "review_file",
                 FileTask(
@@ -186,6 +200,57 @@ def _review_file(
     return review_file
 
 
+def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> Any:
+    async def investigate(state: ReviewState, config: RunnableConfig) -> dict[str, Any]:
+        if investigator is None or repo is None or not state["to_review"]:
+            return {}
+        try:
+            result: InvestigationResult = await investigator(state["to_review"], repo, config)
+        except Exception as exc:  # the floor (per-file review) still posts: ADR 0013
+            logger.warning("investigation_failed", error=type(exc).__name__)
+            return {"investigation": {"failed": type(exc).__name__}}
+        return {
+            "agent_findings": result.findings,
+            "agent_notes": result.notes,
+            "agent_dropped": result.dropped,
+            "investigation": {
+                "steps": result.steps,
+                "tool_calls": result.tool_calls,
+                "chars_read": result.chars_read,
+                "budget_hit": result.budget_hit,
+                "forced": result.forced,
+                "submitted": result.submitted,
+            },
+        }
+
+    return investigate
+
+
+def _add_investigator(
+    base: list[Finding],
+    extra: list[Finding],
+    reviewed: Mapping[str, ParsedFile],
+    known: tuple[KnownFinding, ...],
+    public: bool,
+    room: int,
+) -> tuple[list[Finding], list[Finding], list[Dropped]]:
+    """The investigator's line findings, checked exactly like the others, AFTER the per-file ones:
+    a duplicate of a per-file finding is dropped (never merged over it), and they only fill comment
+    slots that are left. -> (kept, private, dropped)."""
+    kept, dropped = partition_findings(extra, reviewed)
+    kept, repeats = drop_repeats(kept, known)
+    dropped += repeats
+    fresh: list[Finding] = []
+    for finding in kept:
+        if any(_same_problem(finding, other) for other in base):
+            dropped.append((finding, MERGED))
+        else:
+            fresh.append(finding)
+    fresh, private = divert(fresh, public)
+    fresh, merged = aggregate(fresh, max(room, 0))
+    return fresh, private, dropped + merged
+
+
 def _validate(
     limits: ReviewLimits, known: tuple[KnownFinding, ...] = (), public: bool = False
 ) -> Any:
@@ -198,8 +263,19 @@ def _validate(
         dropped = dropped + repeats
         # Public repo: high/critical security findings leave the PR pipeline here, so they cannot
         # use a comment slot, trigger a /confirm hold or reach any PR text (ADR 0008).
+        everything = list(kept)  # before diversion: a private finding is still "already reported"
         kept, private = divert(kept, public)
         kept, merged = aggregate(kept, limits.max_comments)
+        extra, extra_private, extra_dropped = _add_investigator(
+            everything,
+            state["agent_findings"],
+            state["to_review"],
+            known,
+            public,
+            limits.max_comments - len(kept),
+        )
+        kept, private = kept + extra, private + extra_private
+        merged = merged + extra_dropped + state["agent_dropped"]
         if any(reason == OVER_CAP for _, reason in merged):
             logger.warning(
                 "comment_cap_hit",
@@ -236,18 +312,27 @@ def build_graph(
     checkpointer: Any = None,
     known: tuple[KnownFinding, ...] = (),
     public: bool = False,
+    investigator: Investigator | None = None,
+    repo: RepoReader | None = None,
 ) -> Any:
     graph = StateGraph(ReviewState)
     graph.add_node("prepare", _prepare(limits))
     graph.add_node("triage", _triage(triager))
     graph.add_node("review_file", _review_file(reviewers, limits))
     graph.add_node("validate", _validate(limits, known, public))
+    # Always in the graph (a resumed run rebuilds it without the investigator), routed to only
+    # when there is one and a repository to read.
+    graph.add_node("investigate", _investigate(investigator, repo))
     graph.add_edge(START, "prepare")
     graph.add_edge("prepare", "triage")
     agents = [
         name for name in reviewers if ":" not in name
     ]  # "security:low" is a tier, not an agent
-    graph.add_conditional_edges("triage", _fan_out(agents), ["review_file", "validate"])
+    on = investigator is not None and repo is not None
+    graph.add_conditional_edges(
+        "triage", _fan_out(agents, on), ["review_file", "investigate", "validate"]
+    )
+    graph.add_edge("investigate", "validate")
     graph.add_node("gate", _gate(hold_severities, enabled=checkpointer is not None))
     graph.add_edge("review_file", "validate")
     graph.add_edge("validate", "gate")
@@ -284,7 +369,9 @@ def _to_outcome(
         failed=sorted(failed),
         dropped=[(item, reason) for item, reason in values["dropped"]],
         private=list(values.get("private", [])),
-        raw_count=len(values["findings"]),
+        raw_count=len(values["findings"]) + len(values.get("agent_findings", [])),
+        notes=list(values.get("agent_notes", [])),
+        investigation=values.get("investigation"),
         risk=values["risk"],
         pending=pending,
     )
@@ -305,6 +392,8 @@ async def review_diff(
     pre_skipped: list[tuple[str, str]] | None = None,
     known: tuple[KnownFinding, ...] = (),
     public: bool = False,
+    investigator: Investigator | None = None,
+    repo: RepoReader | None = None,
 ) -> ReviewOutcome:
     """Review parsed files. Evals call this directly; it knows nothing about GitHub.
 
@@ -321,6 +410,8 @@ async def review_diff(
         checkpointer=checkpointer,
         known=known,
         public=public,
+        investigator=investigator,
+        repo=repo,
     )
     initial: ReviewState = {
         "files": dict(files),
@@ -333,6 +424,10 @@ async def review_diff(
         "private": [],
         "dropped": [],
         "pre_skipped": list(pre_skipped or []),
+        "agent_findings": [],
+        "agent_notes": [],
+        "agent_dropped": [],
+        "investigation": None,
     }
     config: dict[str, Any] = {"max_concurrency": MAX_CONCURRENT_FILES}
     if run_name:
