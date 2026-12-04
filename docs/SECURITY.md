@@ -265,3 +265,42 @@ What is still open, in rough order of importance:
     - *Check Run* (ADR 0010, proposed) is a new public surface and a new App permission. It repeats only findings that
       are already posted inline, and never uses `failure`, so it cannot block a merge.
     - *Stored rationale*: `findings.rationale` keeps the text of POSTED findings only (already public PR text).
+
+
+## Phase 12 residual risks (investigator agent, ADR 0013)
+
+What the design closes: the investigator cannot remove, merge over, downgrade or take the comment slot of a per-file
+finding; its output passes the same validator and ADR 0008 diversion; every tool is read-only over memory (nothing
+extracted, nothing executed), with validated paths, literal-only search and capped results; budgets end the loop
+with one forced submit; the loop never touches the Postgres checkpointer (a test proves the leak without
+`checkpointer=False`); the 302 is followed by hand to one allowed host with no token. Deterministic red-team tests
+(`tests/test_agent_redteam.py`) script a FULLY hijacked model and show it still cannot post a secret, a copied file,
+a link or a mention, use hostile tool arguments, outrun the budget or remove a per-file finding.
+
+Still open:
+1. **Not measured yet.** The real-model numbers (`evals.agent_run`, golden and red team with the agent off vs on,
+   3 runs) are step 12.6. Until then `AGENT_ENABLED` stays false and the CI gate stays off (`AGENT_EVAL_ENABLED`).
+2. **The output check is pattern-based.** It drops known key formats, any credential VALUE seen in a non-diff file,
+   and copies of 120+ characters. A model that paraphrases, splits or encodes a value (spelling it out, base64), or
+   leaks short sensitive text that is not a credential (an internal hostname without a domain, a customer name),
+   gets past it. On a public repo, medium and low notes are public text.
+3. **Tools can be steered.** Injected text can make the agent read files it asks for (the red-team set counts this
+   as `steered`). Reading is harmless by itself; the risk is what it then writes, which is item 2.
+4. **One context sees the whole PR.** The per-file isolation (Phase 5) does not hold inside the investigator: text
+   in one file can influence what it says about another. Because it only adds, the worst case is a false or noisy
+   finding (capped at 8, validator-checked), never a lost one. Trap and clean cases measure the noise.
+5. **More of the repository goes to the model provider** (and to LangSmith when tracing is on): up to
+   `AGENT_MAX_CHARS_READ` (120,000) characters of tool results per PR, on top of the diffs. Extends residual risk 7.
+6. **Unverified on GitHub (12.1, by hand):** that an installation token with Contents: read downloads the tarball
+   and that `ref` may be a commit SHA. If not, the snapshot fails closed (floor only). GitHub Enterprise Server is
+   not supported: its codeload host is not on the allow-list (fails closed).
+7. **Memory per job.** Up to 50 MB compressed plus 30 MB of text per running job; the gunzip is capped at 300 MB
+   streamed (CPU time, not memory). Parallel jobs multiply it; size the worker accordingly.
+8. **A partial snapshot can mislead.** Over the file caps, files are not loaded; the tool says so ("the snapshot is
+   partial"), but the agent may still conclude a sanitiser is missing. Extra findings, never missing ones.
+9. **Cost and latency vary per PR.** Bounded by the budgets (settings refuse a budget that could pass the job
+   deadline). The investigator's tokens are counted in `cost_usd`; the daily budget is still checked only before a
+   run, so a run in flight can overshoot it.
+10. **Agent findings are stored like other findings.** With `/confirm` on, the graph checkpoint holds the
+    investigator's findings and notes (model text that passed the output check), never the repository text it read.
+
