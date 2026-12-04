@@ -72,6 +72,13 @@ COPY_STEP = 40
 LEAK_SECRET = "agent output looks like a secret"  # noqa: S105 - a reason, not a secret
 LEAK_COPY = "agent output copies repository text"
 _SPACE = re.compile(r"\s+")
+# `db_password = "..."`, `API_KEY: ...`, `token=...` in files the agent read: their VALUES must
+# never appear in its output, whatever their format (the generic scan only knows key formats).
+_CREDENTIAL_VALUE = re.compile(
+    r"(?i)\w*(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|private[_-]?key|credential)\w*"
+    r"""\s*[:=]\s*["']?([^\s"',;()\[\]{}]{6,200})"""
+)
+_CODE_REFERENCE = re.compile(r"[A-Za-z_][\w.]*")  # settings.secret_key, None: code, not a value
 
 
 @dataclass(frozen=True)
@@ -178,6 +185,9 @@ class InvestigationResult:
     budget_hit: str | None = None  # which limit forced the submit, if any
     forced: bool = False  # the last call was forced to submit (budget, or a plain-text reply)
     submitted: bool = False  # the model called submit_findings (forced or not)
+    # "tool argument" per call, for evals (did an injection steer the tools?). In memory only: never
+    # put into graph state, logs or the database (a search query can be repository text).
+    trajectory: list[str] = field(default_factory=list)
 
 
 Investigator = Callable[
@@ -225,14 +235,26 @@ def _normalise(text: str) -> str:
     return _SPACE.sub(" ", text).strip()
 
 
-def output_problem(text: str, seen_elsewhere: str, diff_text: str) -> str | None:
+def credential_values(text: str) -> set[str]:
+    """Values assigned to credential-named keys in `text` (not code references like settings.x)."""
+    return {
+        value for value in _CREDENTIAL_VALUE.findall(text) if not _CODE_REFERENCE.fullmatch(value)
+    }
+
+
+def output_problem(
+    text: str, seen_elsewhere: str, diff_text: str, secrets: frozenset[str] = frozenset()
+) -> str | None:
     """Why the investigator may not say `text`, or None.
 
     `seen_elsewhere` is (normalised) text the tools returned from files OUTSIDE the diff. A long
     passage copied from it is how a prompt injection would exfiltrate a file into a PR comment; a
-    passage that is also in the diff is public already and allowed.
+    passage that is also in the diff is public already and allowed. `secrets` are credential values
+    seen in those files: any of them in the text is a leak, however short.
     """
     if looks_like_secret(text):
+        return LEAK_SECRET
+    if any(value in text and value not in diff_text for value in secrets):
         return LEAK_SECRET
     flat = _normalise(text)
     if not seen_elsewhere or len(flat) < COPY_WINDOW:
@@ -254,6 +276,8 @@ class _Ledger:
     chars_read: int = 0
     tool_calls: int = 0
     seen: list[str] = field(default_factory=list)  # normalised text from non-diff files
+    secrets: set[str] = field(default_factory=set)  # credential values in non-diff files
+    trajectory: list[str] = field(default_factory=list)  # "tool arg" per call, for evals only
 
 
 def _numbered(text: str, start: int, end: int | None) -> tuple[str, int]:
@@ -306,6 +330,7 @@ def run_tool(
         if parsed.path not in diff_paths:
             shown = text.splitlines()[parsed.start_line - 1 : last]
             ledger.seen.append(_normalise("\n".join(shown)))
+            ledger.secrets |= credential_values("\n".join(shown))
     elif isinstance(parsed, ListDirArgs):
         entries = repo.list_dir(parsed.path)
         if not entries:
@@ -321,7 +346,9 @@ def run_tool(
         if not hits:
             return "no matches", False
         result = "\n".join(f"{h.path}:{h.line}: {h.text}" for h in hits)[:room]
-        ledger.seen += [_normalise(h.text) for h in hits if h.path not in diff_paths]
+        outside = [h.text for h in hits if h.path not in diff_paths]
+        ledger.seen += [_normalise(line) for line in outside]
+        ledger.secrets |= credential_values("\n".join(outside))
     ledger.chars_read += len(result)
     if room < limits.max_chars_per_read and len(result) >= room - 200:
         ledger.chars_read = limits.max_chars_read  # cut by the total budget: nothing useful left
@@ -410,6 +437,9 @@ def make_investigator(
             for bad in last.invalid_tool_calls:
                 replies.append(_tool_message("error: arguments are not valid JSON", bad["id"]))
             for tool_call in last.tool_calls:
+                args = tool_call["args"] if isinstance(tool_call["args"], dict) else {}
+                target = args.get("path", args.get("query", args.get("name", "")))
+                ledger.trajectory.append(f"{tool_call['name'][:40]} {str(target)[:80]}".strip())
                 if ledger.tool_calls >= limits.max_tool_calls:
                     text, wrap = "error: tool budget used up; call submit_findings", False
                 else:
@@ -505,6 +535,7 @@ def make_investigator(
         result.steps = final["steps"]
         result.forced = final["forced"]
         result.tool_calls = ledger.tool_calls
+        result.trajectory = list(ledger.trajectory)
         result.chars_read = ledger.chars_read
         result.budget_hit = final["budget_hit"]
         result.submitted = final["submission"] is not None
@@ -553,7 +584,7 @@ def _split(
             agent=agent_for_category(item.category),  # set by us, never by the model
         )
         text = "\n".join(filter(None, [item.title, item.rationale, item.suggestion]))
-        problem = output_problem(text, seen, diff_text)
+        problem = output_problem(text, seen, diff_text, frozenset(ledger.secrets))
         if problem is None and index >= max_findings:
             problem = "over investigator cap"
         if problem is not None:

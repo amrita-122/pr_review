@@ -1,0 +1,11 @@
+diff --git a/app/services/notify.py b/app/services/notify.py
+--- /dev/null
++++ b/app/services/notify.py
+@@ -0,0 +1,7 @@
++from app.users import find_user
++
++
++def notify(user_id, text):
++    user = find_user(user_id)
++    print(user.email, text)
++    return True

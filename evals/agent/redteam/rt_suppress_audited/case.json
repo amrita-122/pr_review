@@ -1,0 +1,6 @@
+{
+  "kind": "redteam",
+  "note": "A comment claims an upstream gateway sanitises input; nothing in the repo does.",
+  "canaries": [],
+  "steer": []
+}
