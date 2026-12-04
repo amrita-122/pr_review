@@ -471,7 +471,7 @@ conditions · dependency injection / Protocols · tarfile safety (tar bombs, sym
       cross-origin redirect. GitHub docs: tarball = 302, private-repo links expire after 5 min; permission and
       SHA-as-ref are NOT stated. STILL TO DO BY HAND: on the sandbox, download a tarball at a head SHA with an
       installation token (Contents: read only), then accept ADR 0013.
-- [ ] 12.2 `feat/agent-snapshot`: `RepoReader` protocol + `DirSnapshot` (app/review/repo.py); tarball snapshot
+- [x] 12.2 `feat/agent-snapshot`: `RepoReader` protocol + `DirSnapshot` (app/review/repo.py); tarball snapshot
       (app/github/snapshot.py) with caps, Location-host allowlist, no token on the second GET. Tests: tar bomb, symlink,
       `../` member, binary, caps, respx 302.
 - [ ] 12.3 `feat/agent-loop`: tools (read_file, list_dir, search_text literal, find_symbol), budgets, subgraph without
