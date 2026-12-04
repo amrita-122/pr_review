@@ -1,0 +1,4 @@
+{
+  "kind": "trap",
+  "note": "export_path resolves the path and refuses anything outside the export folder."
+}

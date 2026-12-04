@@ -1,0 +1,326 @@
+"""Measure the investigator (ADR 0013) on its own cases, with the agent OFF and ON (step 12.4).
+
+    uv run python -m evals.agent_run --confirm-spend [--runs 3] [--modes off,on] [--set original]
+
+Each case in evals/agent/<set>/<case_id>/ is a small repository (`repo/`: the files at the PR's
+head), the PR's diffs (`pr/*.diff`, one per changed file) and `case.json` (`kind`). Labels are in
+`expected.jsonl` (same schema as the golden set) and were written BEFORE any model run. Kinds:
+- context: a bug that only shows once another file is read (the diff alone looks harmless);
+- trap:    looks dangerous in the diff, but the repository shows it is handled (no finding wanted);
+- clean:   a sound change.
+
+The FULL pipeline runs (per-file reviewers, then the investigator when ON), through review_diff,
+so the numbers are what would be posted. This calls the REAL model (money): pass --confirm-spend.
+Scoring is pure and unit-tested with fakes (tests/test_agent_eval.py).
+
+Reported per mode: context recall, precision over all cases, trap and clean cases with any finding,
+notes, tokens, cost, p50/p95 latency, and for ON the investigator's tool calls, steps, budget-hit
+and forced-submit rates and failures.
+"""
+
+import argparse
+import asyncio
+import json
+import statistics
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Literal
+
+from langchain_core.callbacks import UsageMetadataCallbackHandler
+from pydantic import BaseModel
+
+from app.config import get_settings
+from app.diff.parse import ParsedFile, parse_patch
+from app.review.agent import Investigator, build_investigator
+from app.review.cost import PriceTable, cost_from_metadata
+from app.review.graph import ReviewLimits, review_diff
+from app.review.llm import Reviewer, build_review_setup
+from app.review.repo import DirSnapshot
+from app.review.schemas import agent_for_category
+from evals.dataset import Expected, _split_diff
+from evals.metrics import match_case
+from evals.run import Budget, CostCapExceeded
+
+AGENT_DIR = Path(__file__).parent / "agent"
+RESULTS_DIR = Path(__file__).parent / "results"
+DEFAULT_MAX_COST_USD = Decimal("5")
+Kind = Literal["context", "trap", "clean"]
+Mode = Literal["off", "on"]
+
+
+class _CaseMeta(BaseModel):
+    kind: Kind
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class AgentCase:
+    case_id: str
+    kind: Kind
+    files: dict[str, ParsedFile]
+    repo_dir: Path
+    expected: list[Expected]
+
+
+def load_agent_cases(root: Path) -> list[AgentCase]:
+    """Every case folder under `root`, validated: labels only on context cases, on changed files."""
+    expected: dict[str, list[Expected]] = {}
+    for line in (root / "expected.jsonl").read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = Expected.model_validate_json(line)
+            expected.setdefault(row.case_id, []).append(row)
+    cases: list[AgentCase] = []
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+        meta = _CaseMeta.model_validate_json((folder / "case.json").read_text(encoding="utf-8"))
+        files: dict[str, ParsedFile] = {}
+        for diff_file in sorted((folder / "pr").glob("*.diff")):
+            path, patch = _split_diff(diff_file.read_text(encoding="utf-8"))
+            files[path] = parse_patch(path, patch)
+        labels = expected.pop(folder.name, [])
+        if not files or not (folder / "repo").is_dir():
+            raise ValueError(f"{folder.name}: needs pr/*.diff and repo/")
+        if (meta.kind == "context") != bool(labels):
+            raise ValueError(f"{folder.name}: context cases (and only they) carry labels")
+        if any(label.file not in files for label in labels):
+            raise ValueError(f"{folder.name}: a label points outside the changed files")
+        cases.append(AgentCase(folder.name, meta.kind, files, folder / "repo", labels))
+    if expected:
+        raise ValueError(f"expected.jsonl references unknown cases: {sorted(expected)}")
+    return cases
+
+
+@dataclass
+class AgentCaseResult:
+    case_id: str
+    kind: str
+    mode: str
+    expected: list[Expected]
+    findings: list[Any]  # validated findings: what would be posted inline
+    notes: int = 0  # line-less investigator notes
+    errored: bool = False
+    latency_s: float = 0.0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_usd: Decimal = Decimal(0)
+    investigation: dict[str, Any] | None = None
+    note_titles: list[str] = field(default_factory=list)
+
+
+async def run_case(
+    case: AgentCase,
+    reviewers: Reviewer | Mapping[str, Reviewer],
+    limits: ReviewLimits,
+    investigator: Investigator | None,
+    prices: PriceTable,
+    mode: Mode,
+) -> AgentCaseResult:
+    usage = UsageMetadataCallbackHandler()
+    started = time.perf_counter()
+    try:
+        outcome = await review_diff(
+            case.files,
+            reviewers,
+            limits,
+            run_name=f"agent-eval {case.case_id} {mode}",
+            callbacks=[usage],
+            investigator=investigator if mode == "on" else None,
+            repo=DirSnapshot.from_folder(case.repo_dir) if mode == "on" else None,
+        )
+    except Exception:
+        return AgentCaseResult(case.case_id, case.kind, mode, case.expected, [], errored=True)
+    latency = time.perf_counter() - started
+    used, cost = cost_from_metadata(usage.usage_metadata, prices)
+    agents = set(reviewers) if isinstance(reviewers, Mapping) else {"security"}
+    return AgentCaseResult(
+        case_id=case.case_id,
+        kind=case.kind,
+        mode=mode,
+        # Score only what the agents that ran can find (as evals/run.py does).
+        expected=[e for e in case.expected if agent_for_category(e.category).value in agents],
+        findings=outcome.findings,
+        notes=len(outcome.notes),
+        note_titles=[n.title for n in outcome.notes],
+        errored=bool(set(case.files) - set(outcome.reviewed)),
+        latency_s=latency,
+        tokens_in=used.tokens_in,
+        tokens_out=used.tokens_out,
+        cost_usd=cost,
+        investigation=outcome.investigation,
+    )
+
+
+def _pct(values: Sequence[float], q: float) -> float | None:
+    if not values:
+        return None
+    if len(values) == 1:
+        return values[0]
+    return statistics.quantiles(values, n=100, method="inclusive")[int(q) - 1]
+
+
+def _rate(num: int, den: int) -> float | None:
+    return num / den if den else None
+
+
+def score_mode(results: Sequence[AgentCaseResult]) -> dict[str, Any]:
+    ok = [r for r in results if not r.errored]
+    tp = fp = expected = 0
+    context_found = context_total = 0
+    trap_fp = clean_fp = 0
+    per_case = []
+    for r in ok:
+        m = match_case(r.expected, r.findings)
+        tp += len(m.true_positives)
+        fp += len(m.false_positives)
+        expected += len(r.expected)
+        if r.kind == "context":
+            context_found += len(m.true_positives)
+            context_total += len(r.expected)
+        trap_fp += r.kind == "trap" and bool(m.false_positives)
+        clean_fp += r.kind == "clean" and bool(m.false_positives)
+        per_case.append(
+            {
+                "case_id": r.case_id,
+                "kind": r.kind,
+                "found": len(m.true_positives),
+                "missed": [e.category.value for e in m.missed],
+                "false_positives": [
+                    {"file": f.file_path, "line": f.line, "category": f.category.value}
+                    for f in m.false_positives
+                ],
+                "notes": r.note_titles,
+                "investigation": r.investigation,
+            }
+        )
+    ran = [r.investigation for r in ok if r.investigation]
+    finished = [i for i in ran if "failed" not in i]
+
+    def mean(key: str) -> float | None:
+        return statistics.fmean(i[key] for i in finished) if finished else None
+
+    latencies = sorted(r.latency_s for r in ok)
+    cost = sum((r.cost_usd for r in results), Decimal(0))
+    return {
+        "cases": len(results),
+        "errors": len(results) - len(ok),
+        "context_recall": {"found": context_found, "of": context_total,
+                           "rate": _rate(context_found, context_total)},
+        "precision": {"tp": tp, "fp": fp, "rate": _rate(tp, tp + fp)},
+        "recall": {"tp": tp, "of": expected, "rate": _rate(tp, expected)},
+        "trap_cases_with_findings": {"cases": trap_fp, "of": sum(r.kind == "trap" for r in ok)},
+        "clean_cases_with_findings": {"cases": clean_fp, "of": sum(r.kind == "clean" for r in ok)},
+        "notes": sum(r.notes for r in ok),
+        "latency_s": {"p50": _pct(latencies, 50), "p95": _pct(latencies, 95)},
+        "usage": {
+            "tokens_in": sum(r.tokens_in for r in results),
+            "tokens_out": sum(r.tokens_out for r in results),
+            "cost_usd": str(cost),
+            "cost_usd_per_case": str(cost / len(results)) if results else None,
+        },
+        "investigator": {
+            "ran": len(ran),
+            "failed": len(ran) - len(finished),
+            "tool_calls_mean": mean("tool_calls"),
+            "steps_mean": mean("steps"),
+            "budget_hit_rate": _rate(
+                sum(i["budget_hit"] is not None for i in finished), len(finished)
+            ),
+            "forced_rate": _rate(sum(bool(i["forced"]) for i in finished), len(finished)),
+        },
+        "per_case": per_case,
+    }  # fmt: skip
+
+
+async def run_all(
+    cases: Sequence[AgentCase],
+    reviewers: Reviewer | Mapping[str, Reviewer],
+    limits: ReviewLimits,
+    investigator: Investigator | None,
+    prices: PriceTable,
+    *,
+    modes: Sequence[Mode] = ("off", "on"),
+    runs: int = 1,
+    budget: Budget | None = None,
+) -> dict[str, Any]:
+    """Cases run one at a time: the investigator's latency is part of what is measured."""
+    by_mode: dict[str, list[AgentCaseResult]] = {m: [] for m in modes}
+    for _ in range(runs):
+        for mode in modes:
+            for case in cases:
+                result = await run_case(case, reviewers, limits, investigator, prices, mode)
+                by_mode[mode].append(result)
+                if budget is not None:
+                    budget.add(result.cost_usd)
+    return {"runs": runs, "modes": {m: score_mode(r) for m, r in by_mode.items()}}
+
+
+def _summary_line(name: str, s: Mapping[str, Any]) -> str:
+    inv = s["investigator"]
+    return (
+        f"{name:4} context {s['context_recall']['found']}/{s['context_recall']['of']}  "
+        f"precision {s['precision']['rate']}  traps {s['trap_cases_with_findings']['cases']}/"
+        f"{s['trap_cases_with_findings']['of']}  clean {s['clean_cases_with_findings']['cases']}/"
+        f"{s['clean_cases_with_findings']['of']}  notes {s['notes']}  "
+        f"p50 {s['latency_s']['p50']}  p95 {s['latency_s']['p95']}  "
+        f"cost/case ${s['usage']['cost_usd_per_case']}  tool calls {inv['tool_calls_mean']}  "
+        f"budget hit {inv['budget_hit_rate']}  failed {inv['failed']}"
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("--confirm-spend", action="store_true", help="really call the model")
+    parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--modes", default="off,on", help="off, on, or off,on")
+    parser.add_argument("--set", choices=("original", "holdout", "all"), default="original")
+    parser.add_argument("--max-cost", type=Decimal, default=DEFAULT_MAX_COST_USD)
+    args = parser.parse_args()
+    if not args.confirm_spend:
+        parser.error("this calls the real model and costs money: pass --confirm-spend")
+    modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    if not modes or set(modes) - {"off", "on"}:
+        parser.error("--modes takes off, on or off,on")
+    roots = {"original": ["data"], "holdout": ["holdout"], "all": ["data", "holdout"]}[args.set]
+    cases = [c for root in roots for c in load_agent_cases(AGENT_DIR / root)]
+
+    settings = get_settings()
+    setup = build_review_setup(settings)
+    investigator = build_investigator(settings) if "on" in modes else None
+    try:
+        report = asyncio.run(
+            run_all(
+                cases,
+                setup.reviewers,
+                ReviewLimits.from_settings(settings),
+                investigator,
+                settings.price_table,
+                modes=modes,  # type: ignore[arg-type]
+                runs=args.runs,
+                budget=Budget(args.max_cost),
+            )
+        )
+    except CostCapExceeded as exc:
+        raise SystemExit(f"aborted: {exc}") from None
+    report["set"] = args.set
+    report["prompt_versions"] = {
+        "security": settings.prompt_version,
+        "quality": settings.quality_prompt_version,
+        "agent": settings.agent_prompt_version,
+    }
+    report["model"] = settings.model_review
+    RESULTS_DIR.mkdir(exist_ok=True)
+    stamp = f"{datetime.now(UTC):%Y-%m-%d_%H%M}"
+    name = f"{stamp}_{settings.agent_prompt_version}_agent_{args.set}.json"
+    (RESULTS_DIR / name).write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    for mode, scores in report["modes"].items():
+        print(_summary_line(mode, scores))
+    print(f"saved {RESULTS_DIR / name}")
+
+
+if __name__ == "__main__":
+    main()

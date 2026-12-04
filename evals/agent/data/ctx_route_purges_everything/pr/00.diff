@@ -1,0 +1,12 @@
+diff --git a/app/routes/maintenance.py b/app/routes/maintenance.py
+--- /dev/null
++++ b/app/routes/maintenance.py
+@@ -0,0 +1,8 @@
++from app.web import app
++from app import jobs
++
++
++@app.post("/maintenance/reindex")
++def reindex():
++    jobs.reset_search_index()
++    return {"status": "started"}

@@ -1,0 +1,4 @@
+{
+  "kind": "trap",
+  "note": "No None check needed: get_account raises instead of returning None."
+}

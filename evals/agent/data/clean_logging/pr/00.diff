@@ -1,0 +1,14 @@
+diff --git a/app/services/sync.py b/app/services/sync.py
+--- a/app/services/sync.py
++++ b/app/services/sync.py
+@@ -4,8 +4,10 @@
+ 
+ 
+ def sync(batch):
++    logger.info("sync started", extra={"rows": len(batch)})
+     for row in batch:
+         store(row)
++    logger.info("sync finished")
+ 
+ 
+ def store(row):

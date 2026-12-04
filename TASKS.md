@@ -478,7 +478,7 @@ conditions · dependency injection / Protocols · tarfile safety (tar bombs, sym
       checkpointer, `agent_v1.md`, output check (secret patterns, verbatim copy from non-diff files), wiring into
       `review_diff` and the handler, usage into `cost_usd`. Tests with a fake tool-calling model: budget stop, forced
       submit, bad args, tool error, agent crash -> floor still posts; held and public paths unchanged.
-- [ ] 12.4 `feat/agent-evals`: `evals/agent/` cases (repo fixture + diff + expected.jsonl, written BEFORE any run):
+- [x] 12.4 `feat/agent-evals`: `evals/agent/` cases (repo fixture + diff + expected.jsonl, written BEFORE any run):
       context-required bugs, upstream-sanitised traps, clean; plus a holdout. Runner records tokens, cost, tool calls,
       p50/p95, budget-hit rate.
 - [ ] 12.5 Red team: injection in repo files steering tools, cross-file suppression claims, canary secret in a

@@ -44,6 +44,8 @@ markers = ["postgres: needs a real Postgres (set TEST_DATABASE_URL); skipped oth
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Agent eval fixtures (12.4): small repos of deliberately vulnerable sample code. Data, not ours.
+extend-exclude = ["evals/agent/data", "evals/agent/holdout"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]   # errors, pyflakes, imports, bugbear, modern syntax, security
@@ -53,6 +55,7 @@ select = ["E", "F", "I", "B", "UP", "S"]   # errors, pyflakes, imports, bugbear,
 "evals/redteam/build_cases.py" = ["E501"]
 "evals/architecture_cases.py" = ["E501"]  # case text is data: long lines are the point
 "evals/architecture_cases_holdout.py" = ["E501"]  # same: case text is data
+"evals/agent/build_cases.py" = ["E501"]  # same: case text is data
 
 [tool.mypy]
 python_version = "3.12"

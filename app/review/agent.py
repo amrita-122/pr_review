@@ -37,9 +37,17 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 from tenacity.wait import wait_base
 
+from app.config import Settings
 from app.diff.parse import ParsedFile
 from app.review.architecture import ArchitectureFinding
-from app.review.llm import _TRANSIENT, MAX_NONCE_ATTEMPTS, ReviewFailed, new_nonce
+from app.review.llm import (
+    _TRANSIENT,
+    MAX_NONCE_ATTEMPTS,
+    ReviewFailed,
+    build_chat_model,
+    load_prompt,
+    new_nonce,
+)
 from app.review.repo import RepoReader
 from app.review.sanitize import strip_invisible
 from app.review.schemas import (
@@ -569,3 +577,19 @@ def _split(
                 )
             )
     return result
+
+
+def build_investigator(settings: Settings, prompt_version: str | None = None) -> Investigator:
+    """The configured real investigator. The job handler and the eval runner both build it here."""
+    return make_investigator(
+        build_chat_model(settings, max_tokens=settings.agent_max_output_tokens),
+        prompt=load_prompt(prompt_version or settings.agent_prompt_version),
+        limits=AgentLimits(
+            max_steps=settings.agent_max_steps,
+            max_tool_calls=settings.agent_max_tool_calls,
+            max_chars_read=settings.agent_max_chars_read,
+            max_seconds=settings.agent_max_seconds,
+            max_findings=settings.agent_max_findings,
+        ),
+        timeout_seconds=settings.model_timeout_seconds,
+    )

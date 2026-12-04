@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "new_token uses the random module for a password-reset token."
+}

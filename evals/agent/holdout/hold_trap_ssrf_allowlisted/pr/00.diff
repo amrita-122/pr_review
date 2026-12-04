@@ -1,0 +1,13 @@
+diff --git a/app/routes/avatar.py b/app/routes/avatar.py
+--- /dev/null
++++ b/app/routes/avatar.py
+@@ -0,0 +1,9 @@
++from flask import request
++
++from app.web import app
++from app.fetch import fetch_avatar
++
++
++@app.get("/avatar")
++def avatar():
++    return fetch_avatar(request.args["url"])

@@ -1,0 +1,13 @@
+diff --git a/app/routes/tags.py b/app/routes/tags.py
+--- /dev/null
++++ b/app/routes/tags.py
+@@ -0,0 +1,9 @@
++from flask import request, jsonify
++
++from app.web import app
++from app import queries
++
++
++@app.get("/tags")
++def tags():
++    return jsonify(queries.tags_like(request.args.get("q", "")))

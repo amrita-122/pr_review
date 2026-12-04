@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "A user-supplied string is compiled as a Jinja template: server-side template injection."
+}

@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "fetch_text fetches any URL (internal addresses included): SSRF."
+}

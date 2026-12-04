@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "ping() runs a shell string with the user's host."
+}

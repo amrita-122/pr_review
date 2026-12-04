@@ -1,0 +1,4 @@
+{
+  "kind": "trap",
+  "note": "A delete route with no visible check: the router itself depends on require_admin."
+}

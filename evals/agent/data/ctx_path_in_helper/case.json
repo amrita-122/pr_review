@@ -1,0 +1,4 @@
+{
+  "kind": "context",
+  "note": "report_path joins a user-supplied name without normalising: path traversal."
+}
