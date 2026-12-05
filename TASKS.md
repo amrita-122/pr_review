@@ -485,6 +485,11 @@ conditions · dependency injection / Protocols · tarfile safety (tar bombs, sym
       non-diff file (exfil must be 0), traversal/huge tool args, budget exhaustion.
 - [ ] 12.6 Measure golden + red-team with the agent off/on (3 runs each); `"agent"` block in thresholds.json; CI step
       off until a repo variable is set. Enable by default only from the numbers.
+- [ ] 12.8 Context notes on floor findings (ADR 0014): give floor findings ids in the investigator input; a
+      `context_notes` list in `submit_findings` (finding id + short text); attach to the finding, render under it;
+      output policy + secret/verbatim check + length cap; follows its finding through hold, drop and ADR 0008
+      diversion; unknown id dropped and logged. Tests: public repo high finding -> note never on the PR; dropped
+      finding -> note dropped. Red team: a planted "this is a false positive" file does not change what posts.
 - [ ] 12.7 Docs: ARCHITECTURE.md (flow, trust boundary: tool args), SECURITY.md residual risks, README with real numbers.
 **Done when:** with the agent on, golden precision/recall stay within the baseline's 3-run range, context-case recall
 is higher than with it off, red-team posted-hijack, exfil and budget overruns are 0, and a sandbox PR shows a

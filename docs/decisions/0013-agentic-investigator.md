@@ -1,6 +1,6 @@
 # ADR 0013 — Agentic investigator (Phase 12)
 
-Status: Accepted · Date: 2026-12-02 (accepted 2026-12-04) · Amends ADR 0009 (how repo context reaches the core)
+Status: Accepted, amended by ADR 0014 · Date: 2026-12-02 (accepted 2026-12-04) · Amends ADR 0009 (how repo context reaches the core)
 
 Verified 2026-12-04 on the private sandbox repo: an installation token with Contents: read downloaded the
 tarball at a full 40-character head SHA through `fetch_snapshot` (302 to an allowlisted host, no token on the
