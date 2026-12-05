@@ -8,7 +8,7 @@ accepted that "until Phase 6"). Pushing again created a second run for the same 
 review of an old commit from posting after a newer push.
 
 ## Decision
-- **Queue = a `jobs` table in the existing Postgres.** No Redis, Celery or broker (CLAUDE.md rule).
+- **Queue = a `jobs` table in the existing Postgres.** No Redis, Celery or broker (project rule).
 - **Atomic enqueue:** the webhook saves the delivery id, the review run and the job in ONE transaction. A crash
   can no longer record a delivery without its job; a failed enqueue saves nothing, so GitHub's redelivery works.
 - **Claim:** `SELECT ... FOR UPDATE SKIP LOCKED`, committed immediately (no transaction held during a review).
