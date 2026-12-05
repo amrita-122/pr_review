@@ -29,6 +29,7 @@ from app.review.visibility import divert
 logger = structlog.get_logger()
 
 MAX_CONCURRENT_FILES = 5  # parallel model calls; keeps us under provider rate limits
+AGENT_NOT_ENABLED = "category's reviewer not enabled"
 NOTE_DISTANCE = 3  # ADR 0014: a context note attaches to a finding within this many lines
 
 ContextItem = tuple[str, int, str]  # (file, new-file line, note): plain data, safe to checkpoint
@@ -278,11 +279,29 @@ def _add_investigator(
     known: tuple[KnownFinding, ...],
     public: bool,
     room: int,
+    enabled: frozenset[Agent] = frozenset(Agent),
 ) -> tuple[list[Finding], list[Finding], list[Dropped]]:
     """The investigator's line findings, checked exactly like the others, AFTER the per-file ones:
     a duplicate of a per-file finding is dropped (never merged over it), and they only fill comment
     slots that are left. -> (kept, private, dropped)."""
-    kept, dropped = partition_findings(extra, reviewed)
+    allowed: list[Finding] = []
+    dropped: list[Dropped] = []
+    for finding in extra:
+        # The investigator reports any category; it may only post those of a reviewer that is
+        # enabled (ENABLED_AGENTS), so it cannot widen what a deployment chose to review.
+        if isinstance(finding, ReviewFinding) and finding.agent not in enabled:
+            dropped.append((finding, AGENT_NOT_ENABLED))
+            logger.warning(
+                "finding_dropped",
+                reason=AGENT_NOT_ENABLED,
+                file=finding.file_path,
+                line=finding.line,
+                category=finding.category.value,
+            )
+        else:
+            allowed.append(finding)
+    kept, invalid = partition_findings(allowed, reviewed)
+    dropped += invalid
     kept, repeats = drop_repeats(kept, known)
     dropped += repeats
     fresh: list[Finding] = []
@@ -297,7 +316,10 @@ def _add_investigator(
 
 
 def _validate(
-    limits: ReviewLimits, known: tuple[KnownFinding, ...] = (), public: bool = False
+    limits: ReviewLimits,
+    known: tuple[KnownFinding, ...] = (),
+    public: bool = False,
+    enabled: frozenset[Agent] = frozenset(Agent),
 ) -> Any:
     def validate(state: ReviewState) -> dict[str, Any]:
         scanned = scan_secrets(state["to_review"]) if limits.secret_scan else []
@@ -328,6 +350,7 @@ def _validate(
             known,
             public,
             limits.max_comments - len(kept),
+            enabled,
         )
         kept, private = kept + extra, private + extra_private
         merged = merged + extra_dropped + state["agent_dropped"]
@@ -386,7 +409,8 @@ def build_graph(
     graph.add_node("prepare", _prepare(limits))
     graph.add_node("triage", _triage(triager))
     graph.add_node("review_file", _review_file(reviewers, limits))
-    graph.add_node("validate", _validate(limits, known, public))
+    enabled = frozenset(Agent(name) for name in reviewers if ":" not in name)
+    graph.add_node("validate", _validate(limits, known, public, enabled))
     # Always in the graph (a resumed run rebuilds it without the investigator), routed to only
     # when there is one and a repository to read.
     graph.add_node("investigate", _investigate(investigator, repo))
