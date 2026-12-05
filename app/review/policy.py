@@ -11,7 +11,7 @@ notify or render inside them; a rationale like "use the `@login_required` decora
 import re
 
 from app.review.sanitize import count_invisible
-from app.review.schemas import Finding
+from app.review.schemas import MAX_NOTE_CHARS, Finding, ReviewFinding
 
 MAX_TITLE_CHARS = 200
 MAX_RATIONALE_CHARS = 1000
@@ -48,31 +48,46 @@ _HTML = re.compile(
 
 
 def _fields(finding: Finding) -> list[tuple[str, str, int]]:
-    return [
+    fields = [
         ("title", finding.title, MAX_TITLE_CHARS),
         ("rationale", finding.rationale, MAX_RATIONALE_CHARS),
         ("suggestion", finding.suggestion or "", MAX_SUGGESTION_CHARS),
     ]
+    if isinstance(finding, ReviewFinding) and finding.context_note is not None:
+        fields.append(("context note", finding.context_note, MAX_NOTE_CHARS))
+    return fields
+
+
+def text_violation(name: str, text: str, limit: int) -> str | None:
+    """The reason `text` may not appear in a PR, or None if it passes."""
+    if len(text) > limit:
+        return f"output policy: {name} too long"
+    if count_invisible(text):
+        return "output policy: invisible characters"
+    if _URL.search(text):
+        return "output policy: link"
+    outside_code = _CODE.sub("", text)
+    if _BARE_DOMAIN.search(outside_code):
+        return "output policy: link"
+    if _MENTION.search(outside_code):
+        return "output policy: mention"
+    if _HTML.search(outside_code):
+        return "output policy: html"
+    if _REFERENCE.search(outside_code):
+        return "output policy: reference"
+    return None
+
+
+def note_violation(text: str) -> str | None:
+    """The reason an investigator context note (ADR 0014) may not be shown, or None."""
+    return text_violation("context note", text, MAX_NOTE_CHARS)
 
 
 def policy_violation(finding: Finding) -> str | None:
     """The reason this finding may not be posted, or None if it passes."""
     for name, text, limit in _fields(finding):
-        if len(text) > limit:
-            return f"output policy: {name} too long"
-        if count_invisible(text):
-            return "output policy: invisible characters"
-        if _URL.search(text):
-            return "output policy: link"
-        outside_code = _CODE.sub("", text)
-        if _BARE_DOMAIN.search(outside_code):
-            return "output policy: link"
-        if _MENTION.search(outside_code):
-            return "output policy: mention"
-        if _HTML.search(outside_code):
-            return "output policy: html"
-        if _REFERENCE.search(outside_code):
-            return "output policy: reference"
+        if (problem := text_violation(name, text, limit)) is not None:
+            return problem
     return _replacement_violation(finding.replacement_code)
 
 

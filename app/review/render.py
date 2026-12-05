@@ -3,7 +3,7 @@
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from app.review.schemas import Finding
+from app.review.schemas import Finding, ReviewFinding
 
 if TYPE_CHECKING:
     from app.review.architecture import ArchitectureFinding
@@ -13,6 +13,8 @@ INLINE_NOTE = " See the inline comments."
 PUBLIC_CLOSING_LINE = "Review complete."  # on a public PR this is ALL it says about the rest
 MAX_REVIEW_BODY_CHARS = 60_000  # GitHub's limit is 65,536
 MAX_NAME_CHARS = 100
+# ADR 0014: context, not a verdict. The finding above it stands; the reader decides.
+CONTEXT_LABEL = "Context from the repository (the finding still stands; please check):"
 
 
 def _inline(text: str) -> str:
@@ -27,6 +29,8 @@ def render_comment(finding: Finding) -> str:
         parts += ["", f"Suggestion: {finding.suggestion}"]
     if finding.replacement_code is not None and finding.side == "RIGHT":  # not on deleted lines
         parts += ["", "```suggestion", finding.replacement_code.rstrip("\n"), "```"]
+    if isinstance(finding, ReviewFinding) and finding.context_note:
+        parts += ["", f"{CONTEXT_LABEL} {finding.context_note}"]
     return "\n".join(parts)
 
 
