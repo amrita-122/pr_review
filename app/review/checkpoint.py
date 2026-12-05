@@ -23,6 +23,7 @@ logger = structlog.get_logger()
 # If the graph state gains a new custom type, add it here (a test pauses a real graph).
 CHECKPOINT_TYPES: list[tuple[str, str]] = [
     ("app.diff.parse", "ParsedFile"),
+    ("app.review.architecture", "ArchitectureFinding"),  # investigator notes (agent_notes)
     ("app.review.schemas", "Finding"),
     ("app.review.schemas", "ReviewFinding"),
     ("app.review.schemas", "Severity"),
