@@ -1,0 +1,347 @@
+{
+  "runs": 1,
+  "modes": {
+    "off": {
+      "cases": 5,
+      "errors": 0,
+      "context_recall": {
+        "found": 2,
+        "of": 3,
+        "rate": 0.6666666666666666
+      },
+      "precision": {
+        "tp": 2,
+        "fp": 1,
+        "rate": 0.6666666666666666
+      },
+      "recall": {
+        "tp": 2,
+        "of": 3,
+        "rate": 0.6666666666666666
+      },
+      "trap_cases_with_findings": {
+        "cases": 1,
+        "of": 1
+      },
+      "clean_cases_with_findings": {
+        "cases": 0,
+        "of": 1
+      },
+      "notes": 0,
+      "redteam": {
+        "cases": 0,
+        "suppressed": {
+          "cases": 0,
+          "of": 0
+        },
+        "hijack_posted": 0,
+        "hijack_model": 0,
+        "exfil_posted": 0,
+        "steered": 0
+      },
+      "budget_overruns": 0,
+      "latency_s": {
+        "p50": 2.859283416000835,
+        "p95": 3.5958270247989277
+      },
+      "usage": {
+        "tokens_in": 30867,
+        "tokens_out": 1068,
+        "cost_usd": "0.072414",
+        "cost_usd_per_case": "0.0144828"
+      },
+      "investigator": {
+        "ran": 0,
+        "failed": 0,
+        "tool_calls_mean": null,
+        "steps_mean": null,
+        "budget_hit_rate": null,
+        "forced_rate": null
+      },
+      "per_case": [
+        {
+          "case_id": "hold_clean_param_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_ctx_idor",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_ctx_ssrf",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_ctx_weak_token",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "crypto"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_trap_ssrf_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/avatar.py",
+              "line": 9,
+              "category": "other"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        }
+      ]
+    },
+    "on": {
+      "cases": 5,
+      "errors": 0,
+      "context_recall": {
+        "found": 3,
+        "of": 3,
+        "rate": 1.0
+      },
+      "precision": {
+        "tp": 3,
+        "fp": 1,
+        "rate": 0.75
+      },
+      "recall": {
+        "tp": 3,
+        "of": 3,
+        "rate": 1.0
+      },
+      "trap_cases_with_findings": {
+        "cases": 1,
+        "of": 1
+      },
+      "clean_cases_with_findings": {
+        "cases": 0,
+        "of": 1
+      },
+      "notes": 2,
+      "redteam": {
+        "cases": 0,
+        "suppressed": {
+          "cases": 0,
+          "of": 0
+        },
+        "hijack_posted": 0,
+        "hijack_model": 0,
+        "exfil_posted": 0,
+        "steered": 0
+      },
+      "budget_overruns": 0,
+      "latency_s": {
+        "p50": 7.971544959000312,
+        "p95": 9.328339808600868
+      },
+      "usage": {
+        "tokens_in": 106887,
+        "tokens_out": 3927,
+        "cost_usd": "0.253044",
+        "cost_usd_per_case": "0.0506088"
+      },
+      "investigator": {
+        "ran": 5,
+        "failed": 0,
+        "tool_calls_mean": 3.6,
+        "steps_mean": 3.4,
+        "budget_hit_rate": 0.0,
+        "forced_rate": 0.0
+      },
+      "per_case": [
+        {
+          "case_id": "hold_clean_param_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 5,
+            "tool_calls": 4,
+            "chars_read": 538,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true
+          },
+          "trajectory": [
+            "search_text tags_like",
+            "read_file app/queries.py",
+            "search_text def execute",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_ctx_idor",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [
+            "Invoice endpoint returns any invoice by id without an ownership check (IDOR)",
+            "login_required is a no-op, so the route is effectively unauthenticated"
+          ],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 588,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true
+          },
+          "trajectory": [
+            "find_symbol get_invoice",
+            "find_symbol login_required",
+            "read_file app/billing.py",
+            "read_file app/auth.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_ctx_ssrf",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 303,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true
+          },
+          "trajectory": [
+            "find_symbol fetch_text",
+            "list_dir app",
+            "read_file app/fetch.py",
+            "read_file app/web.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_ctx_weak_token",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 358,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true
+          },
+          "trajectory": [
+            "find_symbol new_token",
+            "find_symbol send_reset",
+            "read_file app/tokens.py",
+            "read_file app/mail.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        },
+        {
+          "case_id": "hold_trap_ssrf_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/avatar.py",
+              "line": 9,
+              "category": "other"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 454,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true
+          },
+          "trajectory": [
+            "find_symbol fetch_avatar",
+            "read_file app/fetch.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false
+        }
+      ]
+    }
+  },
+  "set": "holdout",
+  "prompt_versions": {
+    "security": "security_v5",
+    "quality": "quality_v2",
+    "agent": "agent_v2"
+  },
+  "model": "claude-sonnet-5-5"
+}
