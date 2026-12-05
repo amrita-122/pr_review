@@ -465,12 +465,12 @@ Default rule applies: Amrita writes the app code; Claude scaffolds fixtures/conf
 Learn: tool calling (`bind_tools`, tool messages, `tool_choice`) · agent loops in LangGraph · budgets and stop
 conditions · dependency injection / Protocols · tarfile safety (tar bombs, symlinks, traversal) · trajectory evals
 
-- [ ] 12.1 Verify + ADR 0013. DONE in code/docs 2026-12-02: locked langchain-anthropic `bind_tools(tools, *,
+- [x] 12.1 Verify + ADR 0013. DONE in code/docs 2026-12-02: locked langchain-anthropic `bind_tools(tools, *,
       tool_choice, parallel_tool_calls, strict)`; a forced tool choice is discarded when thinking is on;
       `GenericFakeChatModel` has no `bind_tools` (tests need a small subclass); httpx 0.28.1 drops `Authorization` on a
       cross-origin redirect. GitHub docs: tarball = 302, private-repo links expire after 5 min; permission and
-      SHA-as-ref are NOT stated. STILL TO DO BY HAND: on the sandbox, download a tarball at a head SHA with an
-      installation token (Contents: read only), then accept ADR 0013.
+      SHA-as-ref are NOT stated. Sandbox check 2026-12-04: installation token (Contents: read) downloaded the
+      tarball at a head SHA via `fetch_snapshot` (41 files); ADR 0013 accepted. Fork-PR SHA not yet tested.
 - [x] 12.2 `feat/agent-snapshot`: `RepoReader` protocol + `DirSnapshot` (app/review/repo.py); tarball snapshot
       (app/github/snapshot.py) with caps, Location-host allowlist, no token on the second GET. Tests: tar bomb, symlink,
       `../` member, binary, caps, respx 302.
