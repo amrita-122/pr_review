@@ -1,6 +1,11 @@
 # ADR 0013 — Agentic investigator (Phase 12)
 
-Status: Proposed · Date: 2026-12-02 · Amends ADR 0009 (how repo context reaches the core)
+Status: Accepted · Date: 2026-12-02 (accepted 2026-12-04) · Amends ADR 0009 (how repo context reaches the core)
+
+Verified 2026-12-04 on the private sandbox repo: an installation token with Contents: read downloaded the
+tarball at a full 40-character head SHA through `fetch_snapshot` (302 to an allowlisted host, no token on the
+second GET; 41 files, not truncated). Not verified: a fork PR's head SHA (no fork PR on the sandbox). If that
+fails, the snapshot is None and the agent is skipped; the per-file review still posts.
 
 ## Context
 Every agent so far gets fixed input: one file's diff, or (ADR 0009) a few files picked by an import heuristic. It cannot
