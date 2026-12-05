@@ -11,7 +11,7 @@ from tests.agent_fakes import ScriptedModel, agent_finding, submit
 from tests.test_agent import CHANGED
 from tests.test_agent import REPO as AGENT_REPO
 from tests.test_agent import investigator as scripted
-from tests.test_agent_graph import FILES, LIMITS, REPO, finding, fixed, per_file
+from tests.test_agent_graph import FILES, LIMITS, REPO, both, finding, fixed
 
 HANDLED = "safe_join in lib.py rejects paths outside the upload folder before this line runs."
 AGENT_NOTE = "app/views.py"  # the changed file in tests.test_agent
@@ -25,7 +25,7 @@ def notes(*items: tuple[str, int, str]) -> InvestigationResult:
 
 async def run(*floor: Any, result: InvestigationResult, **kwargs: Any) -> Any:
     return await review_diff(
-        FILES, per_file(*floor), LIMITS, investigator=fixed(result), repo=REPO, **kwargs
+        FILES, both(*floor), LIMITS, investigator=fixed(result), repo=REPO, **kwargs
     )
 
 

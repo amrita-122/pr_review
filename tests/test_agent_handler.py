@@ -73,10 +73,10 @@ def line_finding() -> ReviewFinding:
         file_path="app/db.py",
         line=3,
         severity=Severity.MEDIUM,
-        category=Category.BUG,
-        title="The printed value is never defined on the error path",
-        rationale="Seen in app/api.py: the caller passes None here.",
-        agent=Agent.QUALITY,
+        category=Category.INJECTION,  # the job's test settings enable the security reviewer only
+        title="The printed value reaches a shell command unescaped",
+        rationale="Seen in app/api.py: the caller passes raw request data here.",
+        agent=Agent.SECURITY,
     )
 
 

@@ -43,6 +43,11 @@ def per_file(*found: Finding) -> Any:
     return reviewer
 
 
+def both(*found: Finding) -> dict[str, Any]:
+    """Both reviewers enabled, so the investigator may post quality categories too."""
+    return {"security": per_file(*found), "quality": per_file()}
+
+
 def fixed(result: InvestigationResult, seen: list[Any] | None = None) -> Any:
     async def investigate(
         changed: dict[str, ParsedFile], repo: RepoReader, config: RunnableConfig | None
@@ -59,7 +64,7 @@ async def test_agent_finding_is_added_after_validation() -> None:
     seen: list[Any] = []
     outcome = await review_diff(
         FILES,
-        per_file(finding()),
+        both(finding()),
         LIMITS,
         investigator=fixed(InvestigationResult(findings=[extra]), seen),
         repo=REPO,
@@ -126,7 +131,7 @@ async def test_agent_only_uses_comment_slots_that_are_left() -> None:
     limits = ReviewLimits(max_files=10, max_chars_per_file=1000, max_comments=1)
     outcome = await review_diff(
         FILES,
-        per_file(finding(line=2, severity=Severity.LOW)),
+        both(finding(line=2, severity=Severity.LOW)),
         limits,
         investigator=fixed(
             InvestigationResult(
@@ -190,7 +195,7 @@ async def test_held_findings_from_the_agent_are_held() -> None:
     critical = finding(line=3, severity=Severity.CRITICAL, category=Category.BUG)
     outcome = await review_diff(
         FILES,
-        per_file(finding(line=2, severity=Severity.LOW)),
+        both(finding(line=2, severity=Severity.LOW)),
         LIMITS,
         investigator=fixed(InvestigationResult(findings=[critical])),
         repo=REPO,
@@ -220,7 +225,7 @@ async def test_repo_text_never_reaches_the_checkpointer() -> None:
     saver = InMemorySaver()
     outcome = await review_diff(
         FILES,
-        per_file(),
+        both(),
         LIMITS,
         investigator=make_investigator(model, prompt="p"),  # type: ignore[arg-type]
         repo=repo,
@@ -264,3 +269,29 @@ async def test_investigator_tokens_reach_the_usage_callback() -> None:
         repo=REPO,
     )
     assert handler.usage_metadata["agent-model"]["input_tokens"] == 1234
+
+
+async def test_agent_finding_of_a_disabled_reviewer_is_dropped() -> None:
+    """ENABLED_AGENTS=security: the investigator cannot post a quality finding past that choice."""
+    from app.review.graph import AGENT_NOT_ENABLED
+
+    quality = finding(line=3, category=Category.BUG)
+    outcome = await review_diff(
+        FILES,
+        per_file(),  # one reviewer = security only
+        LIMITS,
+        investigator=fixed(InvestigationResult(findings=[quality])),
+        repo=REPO,
+    )
+    assert outcome.findings == [] and (quality, AGENT_NOT_ENABLED) in outcome.dropped
+
+
+def test_investigator_notes_survive_the_checkpoint_serializer() -> None:
+    """A held run is resumed from Postgres: its off-diff notes must come back as objects, not
+    dicts (an unlisted type is blocked by the msgpack allow-list and silently read as a dict)."""
+    from app.review.checkpoint import checkpoint_serde
+
+    serde = checkpoint_serde()
+    note = ArchitectureFinding(severity=Severity.HIGH, title="t", rationale="r", files=["lib.py"])
+    back = serde.loads_typed(serde.dumps_typed({"agent_notes": [note]}))
+    assert back["agent_notes"] == [note]
