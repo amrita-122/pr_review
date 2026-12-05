@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     # Investigator agent (ADR 0013): reads a tarball snapshot of the repo with read-only tools and
     # can only ADD findings. Off until golden, context and red-team numbers justify it (12.6).
     agent_enabled: bool = False
-    agent_prompt_version: str = "agent_v1"
+    agent_prompt_version: str = "agent_v2"
     agent_max_steps: int = Field(default=12, ge=1)  # model calls (+1 forced submit)
     agent_max_tool_calls: int = Field(default=30, ge=1)
     agent_max_chars_read: int = Field(default=120_000, ge=1_000)  # all tool results together
