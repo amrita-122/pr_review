@@ -51,6 +51,7 @@ from app.review.llm import (
 from app.review.repo import RepoReader
 from app.review.sanitize import strip_invisible
 from app.review.schemas import (
+    MAX_NOTE_CHARS,
     MAX_TITLE_CHARS,
     Category,
     Finding,
@@ -129,27 +130,55 @@ class AgentFinding(BaseModel):
     suggestion: str | None = None
 
 
+class ContextNote(BaseModel):
+    """ADR 0014: what the agent found in repository code about a changed line that LOOKS risky
+    (for example, the check upstream that handles it). Model output: untrusted. It is only ever
+    shown under a per-file finding on the same lines; it can never remove or change one."""
+
+    file_path: str = Field(max_length=MAX_ARG_CHARS, description="A changed file, as given.")
+    line: int = Field(ge=1, description="New-file line number of the added line it is about.")
+    note: str = Field(
+        min_length=1,
+        max_length=MAX_NOTE_CHARS,
+        description="One or two sentences: what you read and where, in your own words.",
+    )
+
+
+def _parse_each_item(items: object, schema: type[BaseModel], what: str) -> list[Any]:
+    """Parse a list one item at a time: a bad item costs only itself."""
+    if not isinstance(items, list):
+        return []
+    parsed: list[Any] = []
+    for item in items:
+        if what == "finding" and isinstance(item, dict):
+            title = item.get("title")
+            if isinstance(title, str) and len(title) > MAX_TITLE_CHARS:
+                item = {**item, "title": title[: MAX_TITLE_CHARS - 3] + "..."}
+        try:
+            parsed.append(schema.model_validate(item))
+        except ValidationError:
+            logger.warning(f"malformed_agent_{what}_skipped")
+    return parsed
+
+
 class Submission(BaseModel):
-    """`submit_findings` arguments. Parsed one finding at a time: a bad one costs only itself."""
+    """`submit_findings` arguments. Parsed one item at a time: a bad one costs only itself."""
 
     findings: list[AgentFinding] = Field(default_factory=list)
+    context_notes: list[ContextNote] = Field(
+        default_factory=list,
+        description="Optional. Changed lines that look risky but that code you read handles.",
+    )
 
     @field_validator("findings", mode="before")
     @classmethod
-    def _parse_each(cls, items: object) -> object:
-        if not isinstance(items, list):
-            return []
-        parsed: list[AgentFinding] = []
-        for item in items:
-            if isinstance(item, dict):
-                title = item.get("title")
-                if isinstance(title, str) and len(title) > MAX_TITLE_CHARS:
-                    item = {**item, "title": title[: MAX_TITLE_CHARS - 3] + "..."}
-            try:
-                parsed.append(AgentFinding.model_validate(item))
-            except ValidationError:
-                logger.warning("malformed_agent_finding_skipped")
-        return parsed
+    def _parse_findings(cls, items: object) -> object:
+        return _parse_each_item(items, AgentFinding, "finding")
+
+    @field_validator("context_notes", mode="before")
+    @classmethod
+    def _parse_notes(cls, items: object) -> object:
+        return _parse_each_item(items, ContextNote, "note")
 
 
 def _tool(name: str, description: str, schema: type[BaseModel]) -> dict[str, Any]:
@@ -179,6 +208,8 @@ class InvestigationResult:
     findings: list[Finding] = field(default_factory=list)  # on changed files: for the validator
     notes: list[ArchitectureFinding] = field(default_factory=list)  # elsewhere: line-less
     dropped: list[tuple[Finding, str]] = field(default_factory=list)  # output check drops
+    # ADR 0014: notes for per-file findings, matched by location in the graph (not shown alone).
+    context_notes: list[ContextNote] = field(default_factory=list)
     steps: int = 0
     tool_calls: int = 0
     chars_read: int = 0
@@ -532,6 +563,9 @@ def make_investigator(
 
         submission = Submission.model_validate(final["submission"] or {"findings": []})
         result = _split(submission.findings, changed, ledger, limits.max_findings)
+        result.context_notes = _check_notes(
+            submission.context_notes, changed, ledger, limits.max_findings
+        )
         result.steps = final["steps"]
         result.forced = final["forced"]
         result.tool_calls = ledger.tool_calls
@@ -549,6 +583,7 @@ def make_investigator(
             submitted=result.submitted,
             findings=len(result.findings),
             notes=len(result.notes),
+            context_notes=len(result.context_notes),
             dropped=len(result.dropped),
         )
         return result
@@ -608,6 +643,31 @@ def _split(
                 )
             )
     return result
+
+
+def _check_notes(
+    notes: list[ContextNote],
+    changed: Mapping[str, ParsedFile],
+    ledger: _Ledger,
+    max_notes: int,
+) -> list[ContextNote]:
+    """Context notes that may be shown: about a changed file, passing the same output check as
+    findings (no secret values, no long copies of repository text), at most `max_notes`."""
+    seen = "\n".join(ledger.seen)
+    diff_text = _normalise("\n".join(p.numbered for p in changed.values()))
+    kept: list[ContextNote] = []
+    for item in notes:
+        if item.file_path not in changed:
+            problem: str | None = "not a changed file"
+        else:
+            problem = output_problem(item.note, seen, diff_text, frozenset(ledger.secrets))
+        if problem is None and len(kept) >= max_notes:
+            problem = "over investigator cap"
+        if problem is None:
+            kept.append(item)
+        else:
+            logger.warning("agent_context_note_dropped", reason=problem)
+    return kept
 
 
 def build_investigator(settings: Settings, prompt_version: str | None = None) -> Investigator:

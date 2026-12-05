@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 logger = structlog.get_logger()
 
 MAX_TITLE_CHARS = 200
+MAX_NOTE_CHARS = 300  # an investigator context note (ADR 0014)
 
 
 class Severity(StrEnum):
@@ -85,6 +86,10 @@ class ReviewFinding(Finding):
     """
 
     agent: Agent
+    # ADR 0014: what the investigator found in repository code about THIS finding, attached by our
+    # graph after validation (never by the per-file model). It can never remove or change the
+    # finding; it is shown under it and goes wherever the finding goes (posted, held, private).
+    context_note: str | None = None
 
 
 class ReviewResult(BaseModel):

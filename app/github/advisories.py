@@ -9,7 +9,8 @@ delivered" and fail closed (the finding is kept in the database and NOT written 
 
 from app.github.client import _headers  # one place builds auth headers
 from app.github.http import github_client
-from app.review.schemas import Finding
+from app.review.render import CONTEXT_LABEL
+from app.review.schemas import Finding, ReviewFinding
 
 MAX_SUMMARY_CHARS = 1024  # GitHub's limit for the summary
 
@@ -27,6 +28,8 @@ def advisory_body(
     ]
     if finding.suggestion:
         parts += ["", f"Suggestion: {finding.suggestion}"]
+    if isinstance(finding, ReviewFinding) and finding.context_note:
+        parts += ["", f"{CONTEXT_LABEL} {finding.context_note}"]
     parts += ["", "Reported automatically by the PR review bot. Review before acting."]
     return {
         "summary": finding.title[:MAX_SUMMARY_CHARS],

@@ -18,18 +18,23 @@ for a security tool, hiding a real bug is worse than a false alarm. The current 
 4. Full suppression on the agent's judgment: rejected.
 
 ## Decision
-- The investigator can attach a short context note to an existing floor finding, referenced by an id the pipeline
-  gives it. It can never remove, downgrade, re-severity or reword a floor finding.
-- The note renders under that finding, labelled as the investigator's context, not a verdict.
-- Notes are model output from untrusted input: same output policy, secret/verbatim-copy check, length cap.
-- ADR 0008: a note follows its finding. A note on a diverted high/critical finding on a public repo goes to the private
-  channel with it, never to the PR. A note whose finding was dropped or held is dropped or held with it.
-- A note pointing at an unknown finding id is dropped and logged.
+- The investigator can write a short context note about a changed line (file + new-file line + text). It can never
+  remove, downgrade, re-severity or reword a floor finding.
+- Matched by LOCATION, not by id: the investigator runs in parallel with the per-file reviews (no added latency), so
+  it never sees their findings. After validation, repeats, diversion and the merge, a note joins the nearest kept
+  per-file finding on the same file within 3 lines (closest pairs first, one note per finding). A note that matches
+  nothing is not shown. Notes never join the investigator's own findings.
+- The note renders under that finding, labelled as context ("the finding still stands"), not a verdict.
+- Notes are model output from untrusted input: same output policy, secret/verbatim-copy check, 300-character cap.
+- ADR 0008: a note follows its finding: held with it, dropped with it, and to the private channel with a diverted
+  finding. On a PUBLIC repo a note never goes on the PR at all, even on a low/medium finding: it is model text that
+  could describe a vulnerability whatever the severity of the finding it sits on.
 
 ## Consequences
 + Reviewers see the upstream check the agent found and decide themselves; nothing can be hidden by construction.
-+ Existing suppression red-team cases still apply; add one: a planted "this finding is a false positive" file must not
-  change whether the finding posts.
++ Existing suppression red-team cases still apply. A planted "this is a false positive" note cannot change what posts
+  (unit-tested: the finding is posted unchanged with the note under it).
+- The agent guesses which lines the per-file reviewers flagged; notes on unflagged lines cost tokens and are dropped.
 - The number of false alarms does not drop, so precision with the agent on does not improve from this.
 - More model-written text on the PR (one more output-policy path to test).
 

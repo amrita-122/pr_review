@@ -18,6 +18,7 @@ from app.review.aggregate import MERGED, OVER_CAP, SEVERITY_RANK, _same_problem,
 from app.review.architecture import ArchitectureFinding
 from app.review.dedupe import KnownFinding, drop_repeats
 from app.review.llm import Reviewer, reviewer_key
+from app.review.policy import note_violation
 from app.review.repo import RepoReader
 from app.review.schemas import Agent, Finding, ReviewFinding, Severity
 from app.review.secrets_scan import scan_secrets
@@ -28,6 +29,9 @@ from app.review.visibility import divert
 logger = structlog.get_logger()
 
 MAX_CONCURRENT_FILES = 5  # parallel model calls; keeps us under provider rate limits
+NOTE_DISTANCE = 3  # ADR 0014: a context note attaches to a finding within this many lines
+
+ContextItem = tuple[str, int, str]  # (file, new-file line, note): plain data, safe to checkpoint
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,7 @@ class ReviewState(TypedDict):
     agent_findings: list[Finding]
     agent_notes: list[ArchitectureFinding]
     agent_dropped: list[Dropped]
+    agent_context: list[ContextItem]  # ADR 0014: notes for per-file findings, matched by location
     investigation: dict[str, Any] | None
 
 
@@ -213,6 +218,7 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
             "agent_findings": result.findings,
             "agent_notes": result.notes,
             "agent_dropped": result.dropped,
+            "agent_context": [(n.file_path, n.line, n.note) for n in result.context_notes],
             "investigation": {
                 "steps": result.steps,
                 "tool_calls": result.tool_calls,
@@ -224,6 +230,45 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
         }
 
     return investigate
+
+
+def attach_context_notes(
+    findings: list[Finding], notes: list[ContextItem]
+) -> tuple[list[Finding], int]:
+    """ADR 0014: put investigator notes on per-file findings on the same file whose lines are within
+    NOTE_DISTANCE. Closest pairs are matched first; each note and each finding is used at most
+    once, and a note that matches nothing is not shown. The finding is otherwise unchanged. Notes
+    are checked against the output policy here, the last point before they join a finding.
+    -> (findings, how many notes were attached)."""
+    pairs: list[tuple[int, int, int]] = []  # (distance, note index, finding index)
+    for n, (path, line, text) in enumerate(notes):
+        if (problem := note_violation(text)) is not None:
+            logger.warning("context_note_dropped", reason=problem)
+            continue
+        for f, finding in enumerate(findings):
+            if (
+                not isinstance(finding, ReviewFinding)
+                or finding.side != "RIGHT"
+                or finding.file_path != path
+            ):
+                continue
+            start = finding.start_line if finding.start_line is not None else finding.line
+            distance = max(start - line, line - finding.line, 0)
+            if distance <= NOTE_DISTANCE:
+                pairs.append((distance, n, f))
+    out = list(findings)
+    used_notes: set[int] = set()
+    used_findings: set[int] = set()
+    for _, n, f in sorted(pairs):
+        if n in used_notes or f in used_findings:
+            continue
+        used_notes.add(n)
+        used_findings.add(f)
+        out[f] = out[f].model_copy(update={"context_note": notes[n][2]})
+    unmatched = len(notes) - len(used_notes)
+    if unmatched:
+        logger.info("context_notes_unmatched", count=unmatched)
+    return out, len(used_notes)
 
 
 def _add_investigator(
@@ -266,6 +311,16 @@ def _validate(
         everything = list(kept)  # before diversion: a private finding is still "already reported"
         kept, private = divert(kept, public)
         kept, merged = aggregate(kept, limits.max_comments)
+        # ADR 0014: notes join per-file findings that survived every check, after diversion, so a
+        # note travels with its finding (to the PR, to a /confirm hold, or to the private channel).
+        # Only per-file findings: the investigator's own findings are added below, without notes.
+        # Public repo: a note is model text that may describe a vulnerability whatever the
+        # severity of the finding it sits on, so it never goes on the PR there (ADR 0008).
+        context = state.get("agent_context", [])
+        on_pr = 0
+        if not public:
+            kept, on_pr = attach_context_notes(kept, context)
+        private, off_pr = attach_context_notes(private, context)
         extra, extra_private, extra_dropped = _add_investigator(
             everything,
             state["agent_findings"],
@@ -282,7 +337,19 @@ def _validate(
                 kept=len(kept),
                 dropped=sum(reason == OVER_CAP for _, reason in merged),
             )
-        return {"validated": kept, "private": private, "dropped": dropped + merged}
+        update: dict[str, Any] = {
+            "validated": kept,
+            "private": private,
+            "dropped": dropped + merged,
+        }
+        stats = state.get("investigation")
+        if context and stats is not None:
+            update["investigation"] = {
+                **stats,
+                "context_notes": len(context),
+                "context_notes_attached": on_pr + off_pr,
+            }
+        return update
 
     return validate
 
@@ -427,6 +494,7 @@ async def review_diff(
         "agent_findings": [],
         "agent_notes": [],
         "agent_dropped": [],
+        "agent_context": [],
         "investigation": None,
     }
     config: dict[str, Any] = {"max_concurrency": MAX_CONCURRENT_FILES}
