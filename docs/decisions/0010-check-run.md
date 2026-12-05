@@ -5,7 +5,7 @@ Status: Proposed (needs the owner's approval and a sandbox check; the code is be
 ## Context
 Inline review comments are easy to miss and cannot be filtered in the PR's "Checks" tab. A Check Run shows a status next
 to the commit and lists findings as annotations in the Files view. Creating one needs the GitHub App permission
-`checks: write`, which CLAUDE.md says needs an ADR. A Check Run is as public as a PR comment (ADR 0008 rejected it as a
+`checks: write`, which the project rules say needs an ADR. A Check Run is as public as a PR comment (ADR 0008 rejected it as a
 private channel for exactly that reason).
 
 ## Decision

@@ -1,6 +1,6 @@
 # ADR 0007 — Human confirmation for critical findings (`/confirm`)
 
-Status: Accepted · Date: 2026-11-04 (approved by Amrita 2026-11-05)
+Status: Accepted · Date: 2026-11-04 (approved 2026-11-05)
 
 ## Context
 A review with critical findings was posted at once. In a public repo that can announce an unpatched vulnerability

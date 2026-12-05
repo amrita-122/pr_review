@@ -8,7 +8,7 @@ layers, unsafe defaults, secrets handling, a trust boundary crossed without vali
 understand the code and look for these.
 
 ## Options considered
-1. Whole-repo embeddings / vector DB: powerful, but CLAUDE.md forbids vector DBs without an ADR, and it is heavy.
+1. Whole-repo embeddings / vector DB: powerful, but the project rules forbid vector DBs without an ADR, and it is heavy.
 2. Fetch a capped set of related files per PR through the Contents API (read-only, permission already held) and give
    them to one extra agent as data. Simple, bounded cost.
 3. Clone the repo in the worker: more context, but needs disk, git, and runs untrusted content closer to our host.

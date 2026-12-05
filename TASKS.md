@@ -3,8 +3,7 @@
 **Current phase: 11 (AWS deployment, proposed in ADR 0011); 10 is feature-complete; 9.2-9.4 still open**
 
 How to use this file
-- Work top to bottom. Each step says what to do and how. In Claude Code, `/next` explains
-  the next unchecked step; `/teach <concept>` when a step needs something new.
+- Work top to bottom. Each step says what to do and how.
 - "Learn" lists only what that phase needs. Learn each item when you reach the step using it.
 - A phase is done only when every "Done when" line is true.
 - After each phase: add a short section to README.md (what works now + any numbers), merge, move on.
@@ -17,7 +16,7 @@ Learn: uv + lockfiles · FastAPI routes · pytest + TestClient · ruff · mypy �
 
 - [x] 0.1 Create public repo `pr-review-agent` on GitHub (README, MIT license, Python .gitignore). Clone it.
 - [x] 0.2 Copy this starter kit into the repo root. Add `.env` and `*.pem` to .gitignore.
-      Commit `chore: project docs and Claude Code setup`, push to main (the only direct push to main).
+      Commit `chore: project docs and setup`, push to main (the only direct push to main).
 - [x] 0.3 Create a second, empty repo `review-bot-sandbox` (used from Phase 1).
 - [x] 0.4 New branch `chore/phase-0-setup`. Run `uv init`, delete the generated main.py, `uv python pin 3.12`.
 - [x] 0.5 `uv add "fastapi[standard]"` then `uv add --dev pytest ruff mypy`. Commit uv.lock.
@@ -42,7 +41,7 @@ GitHub App auth (JWT → installation token) · SQLAlchemy 2.0 + Alembic · Back
 - [x] 1.1 `uv add pydantic-settings`. app/config.py: a Settings class reading the vars in
       .env.example. Copy .env.example → .env and fill it in as you go (never commit .env).
 - [x] 1.2 Go to smee.io → new channel. Put the URL in .env as SMEE_URL. Run smee-client
-      (command in CLAUDE.md) in a separate terminal whenever you develop locally.
+      (command in README.md) in a separate terminal whenever you develop locally.
 - [x] 1.3 Create the GitHub App (GitHub → Settings → Developer settings → GitHub Apps → New):
       webhook URL = your smee URL; webhook secret = a random 64-char hex string (generate it with
       Python's `secrets.token_hex(32)`) → also in .env; permissions: Pull requests Read & write,
@@ -70,7 +69,7 @@ GitHub App auth (JWT → installation token) · SQLAlchemy 2.0 + Alembic · Back
 - [x] 1.12 app/github/client.py: post a PR comment via
       `POST /repos/{owner}/{repo}/issues/{number}/comments` (PR conversation comments use the issues API):
       "Review bot received this PR". Tests mock GitHub with respx (`uv add --dev respx`).
-- [x] 1.13 Dockerfile (Claude Code may scaffold it): install with `uv sync --locked --no-dev`,
+- [x] 1.13 Dockerfile: install with `uv sync --locked --no-dev`,
       start with `fastapi run` on `$PORT`. Build and run it locally once.
 - [x] 1.14 Railway: new project from your GitHub repo, add Postgres, set env vars, pre-deploy command
       `alembic upgrade head`, health check path `/health`.
@@ -151,7 +150,7 @@ Learn: tracing · structured logging · golden datasets · precision / recall ·
 - [x] 4.6 Run it 3 times to see the variance. Use temperature 0 where supported. Put the baseline in README.
 - [x] 4.7 Write security_v2.md, re-run, compare with v1. Keep whichever wins.
 - [x] 4.8 evals/thresholds.json (minimum precision and recall, with tolerance for variance).
-      .github/workflows/evals.yml (Claude Code may scaffold): runs only on PRs touching
+      .github/workflows/evals.yml: runs only on PRs touching
       app/review/** or evals/**; API key from a repository secret; fails if any metric is under its threshold.
 **Done when:** README shows baseline numbers, and a PR with a deliberately worse prompt is blocked by the eval workflow.
 Proven: PR #12 passes Evals; a throwaway PR with a deliberately noisy prompt failed it
@@ -381,16 +380,15 @@ lists the new residual risks.
 ## Phase 11 — AWS deployment
 Goal: the app runs on AWS from code, deploys from a pipeline, and can be destroyed and rebuilt in minutes.
 Decisions: ADR 0011 (ECS Fargate + RDS + Terraform; app unchanged; AWS REPLACES Railway, which is retired). Terraform, a Route53 domain, spin-up-for-demos
-posture. **Claude writes the Terraform and pipeline code once Amrita says "write it" for Phase 11** (the earlier
-permission covered Phase 10 only); she reviews each step and applies it. One branch per step group, merged by PR.
+posture. Each step is reviewed before it is applied. One branch per step group, merged by PR.
 Learn: VPC, subnets, NAT, security groups · ECS Fargate task and service definitions · IAM execution vs task roles ·
 RDS · ALB, ACM, Route53 · Secrets Manager · CloudWatch · Terraform state and modules · GitHub OIDC · least privilege ·
 cost control
 
 - [x] 11.0 (DONE 2026-11-11 except: the domain transfer to Route53 completes on 17 Nov; git is installed but was not on
-      PATH in the Claude Code session) Prerequisites: install the AWS CLI, Terraform and git (git is not on the PowerShell PATH); AWS account hygiene
+      PATH in the terminal session) Prerequisites: install the AWS CLI, Terraform and git (git is not on the PowerShell PATH); AWS account hygiene
       (root MFA, an admin user via IAM Identity Center, billing alerts, a Budget); buy the domain on Route53.
-- [ ] 11.1 Accept ADR 0011; add the AWS/Terraform line to CLAUDE.md's Stack section.
+- [ ] 11.1 Accept ADR 0011; add AWS/Terraform to the stack list in the README.
 - [x] 11.2 (DONE 2026-11-11: uv image pinned to 0.12.21, base `python:3.12-slim-bookworm`, `exec` in the web CMD so SIGTERM
       reaches the app, `.dockerignore` extended, `docker-compose.yml` added. Verified locally: migrations ran, `/health`
       ok, web runs as non-root, no `.env`/tests/docs in the image, web and worker stop in ~2 s with exit 0 and the worker
@@ -461,7 +459,6 @@ passes on ECS; the pipeline deploys a change with no stored AWS keys; and a dest
 ## Phase 12 — Agentic investigator
 Goal: a tool-using agent that reads the repo before it reports, ADDED to the per-file pipeline (never replacing it),
 with every guardrail kept and no drop in measured quality. Decision: ADR 0013 (amends ADR 0009).
-Default rule applies: Amrita writes the app code; Claude scaffolds fixtures/config and explains.
 Learn: tool calling (`bind_tools`, tool messages, `tool_choice`) · agent loops in LangGraph · budgets and stop
 conditions · dependency injection / Protocols · tarfile safety (tar bombs, symlinks, traversal) · trajectory evals
 

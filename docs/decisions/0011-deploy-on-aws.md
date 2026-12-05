@@ -6,7 +6,7 @@ Status: Proposed · Date: 2026-11-11
 The app runs on Railway: a web service and a worker from one Docker image (`railway.json`,
 `railway.worker.json`) plus a managed Postgres. The owner is **leaving Railway for good**; AWS replaces it, it does
 not sit beside it. The goal is to deploy on AWS using good practice, as a portfolio piece. The stack rule in
-CLAUDE.md says a stack change needs an ADR, and "no new services without an ADR".
+The project rules say a stack change needs an ADR, and "no new services without an ADR".
 
 Constraints:
 - The app already follows twelve-factor rules (config from env vars, JSON logs, `/health`, graceful shutdown,
@@ -21,7 +21,7 @@ Constraints:
 1. **ECS on Fargate**, web and worker as two services from one image. Maps 1:1 to the two Railway services.
 2. App Runner: cannot run the worker, which has no HTTP port.
 3. Lambda + SQS: re-architects the queue that ADR 0005 chose deliberately (transactional with the webhook).
-4. EKS: Kubernetes is excluded by CLAUDE.md and is overkill for two services.
+4. EKS: Kubernetes is excluded by the project rules and is overkill for two services.
 5. EC2: more to patch and operate, with no benefit here.
 
 **Database**
