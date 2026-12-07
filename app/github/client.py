@@ -315,9 +315,13 @@ async def get_pr_refs(token: str, owner: str, repo: str, number: int) -> tuple[s
 
 
 async def review_exists(
-    token: str, owner: str, repo: str, number: int, commit_id: str, marker: str
+    token: str, owner: str, repo: str, number: int, commit_id: str, marker: str, *, author: str
 ) -> bool:
     """True if a review on this commit already carries our marker (an earlier attempt posted it).
+
+    Only reviews written by `author` (our bot login) count: the marker is visible in the raw body
+    of our first review, so anyone could copy it into a review of their own and make us believe a
+    held follow-up was already posted (which would hide its findings).
 
     GitHub lists reviews oldest first, so on a PR with many reviews ours is near the END: jump to
     the last page and walk backwards (at most MAX_REVIEW_PAGES pages). Without a `last` link
@@ -335,7 +339,9 @@ async def review_exists(
         for _ in range(MAX_REVIEW_PAGES):
             for review in response.json():
                 body = review.get("body") or ""
-                if review.get("commit_id") == commit_id and marker in body:
+                user = review.get("user")
+                login = user.get("login") if isinstance(user, dict) else None
+                if review.get("commit_id") == commit_id and marker in body and login == author:
                     return True
             step_url = response.links.get(direction, {}).get("url")
             if step_url is None:
