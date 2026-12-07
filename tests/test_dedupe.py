@@ -1,6 +1,5 @@
 """10.15: a finding already commented on an earlier push is not posted again."""
 
-import httpx
 import pytest
 import respx
 from sqlalchemy import select
@@ -92,7 +91,7 @@ async def test_a_second_push_does_not_comment_on_the_same_bug_again(
     await drain()
     assert [c["path"] for c in gh.sent_review(0)["comments"]] == ["app/db.py"]
 
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": second.head_sha}}))
+    gh.head_at(second.head_sha)
     enqueue(second)  # same bug, still there
     await drain()
 
@@ -126,7 +125,7 @@ async def test_a_new_bug_on_the_second_push_is_still_commented(
         return [*old, todo]
 
     monkeypatch.setattr(handlers, "build_reviewers", lambda: old_and_new)
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": second.head_sha}}))
+    gh.head_at(second.head_sha)
     enqueue(second)
     await drain()
 
@@ -146,7 +145,7 @@ async def test_findings_of_a_review_that_never_went_out_are_not_treated_as_known
     await drain()
     assert gh.reviews.call_count == 0 and run_of(db_session, "a" * 40).status == runs.SUPERSEDED
 
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": second.head_sha}}))
+    gh.head_at(second.head_sha)
     enqueue(second)
     await drain()
     assert [c["path"] for c in gh.sent_review(0)["comments"]] == ["app/db.py"]
