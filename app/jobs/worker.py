@@ -24,7 +24,7 @@ from typing import Any
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -63,6 +63,7 @@ class ClaimedJob:
     payload: dict[str, Any]
     attempts: int  # including this one
     max_attempts: int
+    worker_id: str = ""  # who holds the lease; only that worker may settle the job
 
 
 def utcnow() -> datetime:
@@ -93,7 +94,31 @@ def claim_job(session: Session, worker_id: str, now: datetime) -> ClaimedJob | N
     job.locked_by = worker_id
     job.attempts += 1
     session.commit()  # release the row lock right away; the lease protects the job from here on
-    return ClaimedJob(job.id, job.kind, dict(job.payload), job.attempts, job.max_attempts)
+    return ClaimedJob(
+        job.id, job.kind, dict(job.payload), job.attempts, job.max_attempts, worker_id
+    )
+
+
+def db_now(session: Session) -> datetime:
+    """The database's clock for lease and run_after times, so workers on machines whose clocks
+    drift apart still agree on which lease has expired. SQLite (tests) has no usable now()."""
+    if session.get_bind().dialect.name == "postgresql":
+        value = session.scalar(select(func.now()))
+        if isinstance(value, datetime):
+            return value
+    return utcnow()
+
+
+def _owned(session: Session, job_id: int, worker_id: str | None) -> Job | None:
+    """The job row if this worker still holds its lease, locked for the update. A worker that ran
+    past its lease may find the job reaped and claimed by another: it must change nothing."""
+    query = select(Job).where(Job.id == job_id)
+    if worker_id is not None:
+        query = query.where(Job.status == "running", Job.locked_by == worker_id)
+    job = session.scalars(query.with_for_update()).first()
+    if job is None and worker_id is not None:
+        logger.warning("job_lease_lost", job_id=job_id)
+    return job
 
 
 def requeue_stale(
@@ -131,20 +156,27 @@ def requeue_stale(
     return gave_up
 
 
-def complete_job(session: Session, job_id: int) -> None:
-    job = session.get(Job, job_id)
+def complete_job(session: Session, job_id: int, worker_id: str | None = None) -> bool:
+    job = _owned(session, job_id, worker_id)
     if job is not None:
         job.status = "done"
         job.locked_at = None
         job.locked_by = None
         job.last_error = None
         session.commit()
+    return job is not None
 
 
 def schedule_retry(
-    session: Session, job_id: int, *, delay_seconds: float, error: str, now: datetime
-) -> None:
-    job = session.get(Job, job_id)
+    session: Session,
+    job_id: int,
+    *,
+    delay_seconds: float,
+    error: str,
+    now: datetime,
+    worker_id: str | None = None,
+) -> bool:
+    job = _owned(session, job_id, worker_id)
     if job is not None:
         job.status = "queued"
         job.run_after = now + timedelta(seconds=delay_seconds)
@@ -152,21 +184,23 @@ def schedule_retry(
         job.locked_by = None
         job.last_error = error[:500]
         session.commit()
+    return job is not None
 
 
-def fail_job(session: Session, job_id: int, *, error: str) -> None:
-    job = session.get(Job, job_id)
+def fail_job(session: Session, job_id: int, *, error: str, worker_id: str | None = None) -> bool:
+    job = _owned(session, job_id, worker_id)
     if job is not None:
         job.status = "failed"
         job.locked_at = None
         job.locked_by = None
         job.last_error = error[:500]
         session.commit()
+    return job is not None
 
 
-def release_job(session: Session, job_id: int, now: datetime) -> None:
+def release_job(session: Session, job_id: int, now: datetime, worker_id: str | None = None) -> bool:
     """Shutdown mid-job: back to the queue, attempt given back (not the job's fault)."""
-    job = session.get(Job, job_id)
+    job = _owned(session, job_id, worker_id)
     if job is not None:
         job.status = "queued"
         job.attempts = max(job.attempts - 1, 0)
@@ -175,6 +209,7 @@ def release_job(session: Session, job_id: int, now: datetime) -> None:
         job.locked_by = None
         job.last_error = "released on shutdown"
         session.commit()
+    return job is not None
 
 
 # --- running a claimed job ------------------------------------------------------------------
@@ -210,24 +245,33 @@ def _revert_confirm(claimed: ClaimedJob) -> None:
 async def _on_failure(claimed: ClaimedJob, failure: JobFailure, settings: Settings) -> str:
     final = (not failure.transient) or claimed.attempts >= claimed.max_attempts
     run_id = claimed.payload.get("run_id")
-    now = utcnow()
+    me = claimed.worker_id or None
+    delay = backoff_delay(claimed.attempts, settings.job_backoff_base_seconds)
+    # The job first: a worker that lost its lease must not touch the run another worker now owns.
+    with get_session() as session:
+        if final:
+            owned = fail_job(session, claimed.id, error=failure.message, worker_id=me)
+        else:
+            owned = schedule_retry(
+                session,
+                claimed.id,
+                delay_seconds=delay,
+                error=failure.message,
+                now=db_now(session),
+                worker_id=me,
+            )
+    if not owned:
+        return "lease_lost"
     if claimed.kind == CONFIRM_REVIEW:
         # A failed /confirm never fails the run and never posts "review failed": the review is
         # still held and the maintainer can reply /confirm again.
         _revert_confirm(claimed)
         if final:
-            with get_session() as session:
-                fail_job(session, claimed.id, error=failure.message)
             logger.warning("confirm_job_failed", job_id=claimed.id, reason=failure.reason)
             return "failed"
-        delay = backoff_delay(claimed.attempts, settings.job_backoff_base_seconds)
-        with get_session() as session:
-            schedule_retry(session, claimed.id, delay_seconds=delay, error=failure.message, now=now)
         logger.warning("confirm_job_will_retry", job_id=claimed.id, reason=failure.reason)
         return "retry"
     if final:
-        with get_session() as session:
-            fail_job(session, claimed.id, error=failure.message)
         failed = False
         if isinstance(run_id, str):
             with get_session() as session:
@@ -250,9 +294,6 @@ async def _on_failure(claimed: ClaimedJob, failure: JobFailure, settings: Settin
             "job_failed", job_id=claimed.id, reason=failure.reason, attempts=claimed.attempts
         )
         return "failed"
-    delay = backoff_delay(claimed.attempts, settings.job_backoff_base_seconds)
-    with get_session() as session:
-        schedule_retry(session, claimed.id, delay_seconds=delay, error=failure.message, now=now)
     if isinstance(run_id, str):
         with get_session() as session:
             runs.set_retrying(session, run_id, error=failure.message, reason=failure.reason)
@@ -279,7 +320,11 @@ async def run_claimed(claimed: ClaimedJob, settings: Settings, stop: asyncio.Eve
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
                 with get_session() as session:
-                    release_job(session, claimed.id, utcnow())
+                    owned = release_job(
+                        session, claimed.id, db_now(session), claimed.worker_id or None
+                    )
+                if not owned:
+                    return "lease_lost"
                 _revert_confirm(claimed)
                 logger.warning("job_released_on_shutdown", job_id=claimed.id)
                 return "released"
@@ -290,7 +335,8 @@ async def run_claimed(claimed: ClaimedJob, settings: Settings, stop: asyncio.Eve
     except Exception as exc:  # classified: transient -> retry, permanent -> failed
         return await _on_failure(claimed, classify(exc), settings)
     with get_session() as session:
-        complete_job(session, claimed.id)
+        if not complete_job(session, claimed.id, claimed.worker_id or None):
+            return "lease_lost"
     return "done"
 
 
@@ -323,12 +369,19 @@ async def run_worker(settings: Settings, stop: asyncio.Event, *, once: bool = Fa
     while not stop.is_set():
         if time.monotonic() >= next_expiry_check:  # held reviews: once a minute is plenty
             next_expiry_check = time.monotonic() + EXPIRY_CHECK_SECONDS
-            try:
-                await expire_pending_reviews(settings)
-                await purge_closed_checkpoints(settings)
-                await announce_unannounced_holds(settings)
-            except Exception as exc:  # housekeeping must never stop the worker
-                logger.warning("expiry_check_failed", error=type(exc).__name__)
+            # Each step on its own: one that fails (a checkpoint purge, say) must not stop the
+            # others (expiring holds, announcing a hold nobody was told about).
+            for step in (
+                expire_pending_reviews,
+                purge_closed_checkpoints,
+                announce_unannounced_holds,
+            ):
+                try:
+                    await step(settings)
+                except Exception as exc:  # housekeeping must never stop the worker
+                    logger.warning(
+                        "housekeeping_failed", step=step.__name__, error=type(exc).__name__
+                    )
         if time.monotonic() >= next_prune:  # old rows: once an hour is plenty
             next_prune = time.monotonic() + PRUNE_CHECK_SECONDS
             try:
@@ -338,10 +391,10 @@ async def run_worker(settings: Settings, stop: asyncio.Event, *, once: bool = Fa
                 logger.warning("prune_failed", error=type(exc).__name__)
         try:
             with get_session() as session:
-                gave_up = requeue_stale(session, utcnow(), settings.job_lease_seconds)
+                gave_up = requeue_stale(session, db_now(session), settings.job_lease_seconds)
             await _notify_gave_up(gave_up)
             with get_session() as session:
-                claimed = claim_job(session, worker_id, utcnow())
+                claimed = claim_job(session, worker_id, db_now(session))
         except Exception as exc:  # e.g. the database is briefly unreachable: keep the loop alive
             logger.warning("worker_poll_failed", error=type(exc).__name__)
             claimed = None
@@ -356,7 +409,11 @@ async def run_worker(settings: Settings, stop: asyncio.Event, *, once: bool = Fa
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(job_id=claimed.id)  # on every line of this job
         logger.info("job_started", kind=claimed.kind, attempt=claimed.attempts)
-        outcome = await run_claimed(claimed, settings, stop)
+        try:
+            outcome = await run_claimed(claimed, settings, stop)
+        except Exception as exc:  # e.g. the database failed while settling: the lease recovers it
+            logger.warning("job_settle_failed", error=type(exc).__name__)
+            outcome = "unsettled"
         logger.info("job_settled", outcome=outcome)
         structlog.contextvars.clear_contextvars()  # idle-loop lines must not carry the last job id
     logger.info("worker_stopped", worker_id=worker_id)
