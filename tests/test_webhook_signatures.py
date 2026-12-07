@@ -168,3 +168,10 @@ def test_payload_without_a_draft_field_is_treated_as_ready() -> None:
     payload = json.loads(body_with_action("opened"))
     del payload["pull_request"]["draft"]
     assert post_signed(json.dumps(payload).encode()).json() == {"status": "accepted"}
+
+
+def test_a_non_ascii_signature_is_refused_not_a_crash() -> None:
+    """hmac.compare_digest raises TypeError on non-ASCII str: that was a 500, not a 401."""
+    from app.github.webhooks import verify_signature
+
+    assert verify_signature("secret-0123456789", b"{}", "sha256=" + "\u00e9" * 64) is False
