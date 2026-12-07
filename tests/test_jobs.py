@@ -782,3 +782,24 @@ async def test_job_logs_start_and_the_job_id_reaches_the_review_code(
     assert seen and all(c["job_id"] == job.id and c["run_id"] for c in seen)
     # Nothing leaks into the idle loop (worker_started / worker_stopped lines).
     assert structlog.contextvars.get_contextvars() == {}
+
+
+@respx.mock
+async def test_repo_made_public_during_the_review_never_gets_the_private_findings(
+    db_session: Session, enqueue: Enqueue, drain: Drain
+) -> None:
+    """ADR 0008: queued while private, public by the time we post. The high secrets finding
+    must not reach the PR; the retry reviews it as a public repository."""
+    event = make_event()
+    assert event.repo_private is True
+    gh = Pipeline(event)
+    gh.repo_private = False
+    gh.head_at(event.head_sha)
+    enqueue(event)
+    await drain()
+
+    run = run_of(db_session)
+    assert run.repo_private is False
+    text = " ".join(c.request.content.decode() for c in gh.reviews.calls).lower()
+    assert "password" not in text
+    assert gh.reviews.call_count <= 1

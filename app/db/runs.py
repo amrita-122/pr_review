@@ -696,6 +696,14 @@ def delivered_private(session: Session, run_id: str) -> set[tuple[str, str, int]
     return {(r.file, r.category, r.line) for r in rows}
 
 
+def set_repo_private(session: Session, run_id: str, private: bool | None) -> None:
+    """The repository's visibility changed since the run was queued (ADR 0008)."""
+    run = session.get(ReviewRun, run_id)
+    if run is not None:
+        run.repo_private = private
+        session.commit()
+
+
 def set_private_count(session: Session, run_id: str, count: int) -> None:
     run = session.get(ReviewRun, run_id)
     if run is not None:

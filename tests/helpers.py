@@ -47,6 +47,7 @@ class Pipeline:
     def __init__(self, event: PullRequestEvent, *, head_sha: str | None = None) -> None:
         repo_url = f"https://api.github.com/repos/{event.owner}/{event.repo}"
         self.base = f"{repo_url}/pulls/{event.number}"
+        self.repo_private = event.repo_private
         self.token = respx.post(
             f"https://api.github.com/app/installations/{event.installation_id}/access_tokens"
         ).mock(return_value=token_response())
@@ -54,7 +55,13 @@ class Pipeline:
             return_value=httpx.Response(200, json=FILES)
         )
         self.head = respx.get(self.base).mock(
-            return_value=httpx.Response(200, json={"head": {"sha": head_sha or event.head_sha}})
+            return_value=httpx.Response(
+                200,
+                json={
+                    "head": {"sha": head_sha or event.head_sha},
+                    "base": {"repo": {"private": event.repo_private}},
+                },
+            )
         )
         self.reviews_list = respx.get(f"{self.base}/reviews").mock(
             return_value=httpx.Response(200, json=[])
@@ -65,6 +72,15 @@ class Pipeline:
         self.comments = respx.post(
             f"https://api.github.com/repos/{event.owner}/{event.repo}/issues/{event.number}/comments"
         ).mock(return_value=httpx.Response(201, json={}))
+
+    def head_at(self, sha: str) -> None:
+        """The PR's head moved to `sha` (the repository's visibility unchanged)."""
+        self.head.mock(
+            return_value=httpx.Response(
+                200,
+                json={"head": {"sha": sha}, "base": {"repo": {"private": self.repo_private}}},
+            )
+        )
 
     def sent_review(self, index: int = 0) -> dict[str, Any]:
         return json.loads(self.reviews.calls[index].request.content)  # type: ignore[no-any-return]

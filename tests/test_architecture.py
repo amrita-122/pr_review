@@ -314,7 +314,7 @@ async def test_the_same_note_is_not_repeated_on_the_next_push(
     serve_context(first, {})
     enqueue(first)
     await drain()
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": "b" * 40}}))
+    gh.head_at("b" * 40)
     enqueue(second)
     await drain()
     assert "Architecture notes" in gh.sent_review(0)["body"]
