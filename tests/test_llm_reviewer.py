@@ -30,7 +30,7 @@ class FakeStructured:
         self.calls: list[Any] = []
         self.delay = delay
 
-    async def ainvoke(self, messages: Any) -> Any:
+    async def ainvoke(self, messages: Any, config: Any = None) -> Any:
         self.calls.append(messages)
         if self.delay:
             await asyncio.sleep(self.delay)
