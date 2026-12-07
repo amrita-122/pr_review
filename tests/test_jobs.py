@@ -6,6 +6,7 @@ import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
+import anthropic
 import httpx
 import pytest
 import respx
@@ -701,6 +702,16 @@ def _status_error(status: int, headers: dict[str, str] | None = None) -> httpx.H
         (httpx.ConnectError("no route"), "github", True, "GitHub ConnectError"),
         (TimeoutError(), "timeout", True, "TimeoutError"),
         (RuntimeError("password=hunter2"), "internal", True, "RuntimeError"),
+        (
+            anthropic.OverloadedError(
+                "overloaded",
+                response=httpx.Response(529, request=httpx.Request("POST", "https://x")),
+                body=None,
+            ),
+            "model",
+            True,
+            "model OverloadedError",
+        ),
     ],
 )
 def test_classify(exc: Exception, reason: str, transient: bool, message: str) -> None:

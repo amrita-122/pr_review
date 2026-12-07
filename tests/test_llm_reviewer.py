@@ -130,6 +130,20 @@ async def test_transient_errors_are_retried() -> None:
     assert len(structured.calls) == 2
 
 
+def _overloaded() -> anthropic.OverloadedError:
+    request = httpx.Request("POST", "https://x")
+    return anthropic.OverloadedError(
+        "overloaded", response=httpx.Response(529, request=request), body=None
+    )
+
+
+async def test_an_overloaded_model_529_is_retried() -> None:
+    """529 is an APIStatusError, not an InternalServerError: it was treated as permanent."""
+    reviewer, structured = _reviewer([_overloaded(), ReviewResult(findings=[FINDING])])
+    assert await reviewer("a.py", "L3 + code") == [FINDING]
+    assert len(structured.calls) == 2
+
+
 async def test_gives_up_after_max_attempts() -> None:
     reviewer, structured = _reviewer([_connection_error()] * 3, max_attempts=3)
     with pytest.raises(anthropic.APIConnectionError):

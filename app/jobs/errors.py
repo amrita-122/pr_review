@@ -47,7 +47,10 @@ def classify(exc: BaseException) -> JobFailure:
         return JobFailure(GITHUB, True, f"GitHub {type(exc).__name__}")
     if isinstance(
         exc,
-        anthropic.RateLimitError | anthropic.InternalServerError | anthropic.APIConnectionError,
+        anthropic.RateLimitError
+        | anthropic.InternalServerError
+        | anthropic.OverloadedError
+        | anthropic.APIConnectionError,
     ):
         return JobFailure(MODEL, True, f"model {type(exc).__name__}")
     if isinstance(exc, anthropic.APIStatusError):
