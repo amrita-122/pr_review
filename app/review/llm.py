@@ -36,11 +36,13 @@ _PROMPT_DIR = Path(__file__).parent / "prompts"
 # Same inputs as the fake reviewer, but async because it waits on the network.
 Reviewer = Callable[[str, str], Awaitable[list[Finding]]]
 
-# Worth retrying with backoff: rate limits, 5xx, network errors/timeouts (APITimeoutError is an
-# APIConnectionError) and our own asyncio timeout.
+# Worth retrying with backoff: rate limits, 5xx, 529 "overloaded" (an APIStatusError, not an
+# InternalServerError), network errors/timeouts (APITimeoutError is an APIConnectionError) and our
+# own asyncio timeout.
 _TRANSIENT = (
     anthropic.RateLimitError,
     anthropic.InternalServerError,
+    anthropic.OverloadedError,
     anthropic.APIConnectionError,
     TimeoutError,
 )
