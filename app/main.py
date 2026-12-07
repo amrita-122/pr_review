@@ -194,8 +194,8 @@ def _handle_review_command(
     Ignored (before any row is written) unless the PR's newest run is in such a state, so the
     comment of a stranger on a healthy PR costs nothing. Who may ask is decided by the worker."""
     settings = get_settings()
-    if not settings.review_command_enabled:
-        return {"status": "ignored"}
+    if not settings.review_command_enabled or event.issue.state == "closed":
+        return {"status": "ignored"}  # a closed PR gets no more reviews; reopening re-runs it
     run = runs.latest_for_pr(session, repo, event.number)
     if run is None or run.status not in runs.RERUNNABLE:
         return {"status": "ignored"}
