@@ -29,7 +29,7 @@ jobs:
     env:
       # Settings requires these, but the eval runner never uses them. Placeholders only.
       GITHUB_APP_ID: "0"
-      GITHUB_WEBHOOK_SECRET: "unused"
+      GITHUB_WEBHOOK_SECRET: "unused-in-evals-0000"
       GITHUB_PRIVATE_KEY_BASE64: "unused"
       DATABASE_URL: "sqlite://"
       MODEL_REVIEW: "claude-sonnet-5-5"
