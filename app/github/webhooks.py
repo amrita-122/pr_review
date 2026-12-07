@@ -296,5 +296,6 @@ def verify_signature(secret: str, body: bytes, header: str | None) -> bool:
     # Create a new HMAC object using the secret and the request body
     mac = hmac.new(secret.encode(), msg=body, digestmod=hashlib.sha256)
 
-    # Compare the computed HMAC with the signature from the header
-    return hmac.compare_digest(mac.hexdigest(), signature)
+    # Compare as bytes: compare_digest raises TypeError on a str with non-ASCII characters, and
+    # the header is attacker-controlled (that would be a 500, not a 401).
+    return hmac.compare_digest(mac.hexdigest().encode(), signature.encode("utf-8", "replace"))
