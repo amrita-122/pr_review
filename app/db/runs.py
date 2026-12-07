@@ -704,6 +704,9 @@ def set_private_count(session: Session, run_id: str, count: int) -> None:
 ARCH_CATEGORY = "architecture"
 ARCH_NOTE = "architecture note (in the summary)"
 AGENT_NOTE = "investigator note (in the summary)"  # ADR 0013: stored with the architecture rows
+# ADR 0008: a note below high on a public repo. Not posted (free model text) and not "known", so a
+# later push looks at it again.
+NOTE_LEFT_OUT = "note left out (public repo)"
 
 
 def save_architecture_rows(

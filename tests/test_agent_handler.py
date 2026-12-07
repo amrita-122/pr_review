@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.models import FindingRow
-from app.db.runs import AGENT_NOTE
+from app.db.runs import AGENT_NOTE, NOTE_LEFT_OUT
 from app.diff.parse import ParsedFile
 from app.github.webhooks import PullRequestEvent
 from app.jobs import handlers
@@ -207,6 +207,28 @@ async def test_public_repo_high_note_never_reaches_the_pr(
     assert "backdoor" not in text and "investigator notes" not in text
     (row,) = agent_rows(db_session)
     assert row.drop_reason == PRIVATE_FAILED
+
+
+@respx.mock
+async def test_public_repo_medium_note_is_left_out_of_the_pr(
+    db_session: Session,
+    enqueue: Enqueue,
+    drain: Drain,
+    agent_on: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A note's severity is the model's own guess, so even a medium note stays off a public PR."""
+    event = event_at(public=True)
+    fake = FakeInvestigator(InvestigationResult(notes=[note(title="Caller skips validation")]))
+    monkeypatch.setattr(handlers, "build_investigator", lambda: fake)
+    gh = Pipeline(event)
+    serve_tarball(event)
+    enqueue(event)
+    await drain()
+    text = all_pr_text(gh).lower()
+    assert "skips validation" not in text and "investigator notes" not in text
+    (row,) = agent_rows(db_session)
+    assert row.drop_reason == NOTE_LEFT_OUT
 
 
 @respx.mock
