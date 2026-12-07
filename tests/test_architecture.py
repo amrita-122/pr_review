@@ -198,9 +198,13 @@ class FakeArchitect:
         self.findings, self.seen = findings, []
 
     async def __call__(
-        self, changed: Mapping[str, ParsedFile], context: list[ContextFile]
+        self,
+        changed: Mapping[str, ParsedFile],
+        context: list[ContextFile],
+        config: Any = None,
     ) -> list[ArchitectureFinding]:
         self.seen.append((sorted(changed), [c.path for c in context]))
+        self.config = config
         if isinstance(self.findings, Exception):
             raise self.findings
         return list(self.findings)
@@ -279,6 +283,27 @@ async def test_private_repo_notes_go_into_the_summary_with_fetched_context(
     assert gh.sent_review()["comments"][0]["path"] == "app/db.py"  # line findings are unchanged
     (row,) = arch_rows(db_session)
     assert (row.line, row.posted, row.drop_reason) == (0, False, ARCH_NOTE)
+
+
+@respx.mock
+async def test_the_architect_reports_its_token_use_into_the_run_cost(
+    db_session: Session,
+    enqueue: Enqueue,
+    drain: Drain,
+    arch_on: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from langchain_core.callbacks import UsageMetadataCallbackHandler
+
+    event = make_event()
+    architect = FakeArchitect([])
+    monkeypatch.setattr(handlers, "build_architect", lambda: architect)
+    Pipeline(event)
+    serve_context(event, {})
+    enqueue(event)
+    await drain()
+    callbacks = (architect.config or {}).get("callbacks") or []
+    assert any(isinstance(c, UsageMetadataCallbackHandler) for c in callbacks)
 
 
 @respx.mock
