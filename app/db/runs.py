@@ -472,6 +472,30 @@ def close_pr_runs(
     return int(held.rowcount), int(running.rowcount)  # type: ignore[attr-defined]
 
 
+def close_runs_without_access(
+    session: Session, installation_id: int, repos: list[str]
+) -> tuple[int, int]:
+    """The App was uninstalled or suspended, or these repos were removed from it. Returns
+    (held_closed, in_progress_superseded).
+
+    A held run can never be posted or confirmed now: it becomes `closed` QUIETLY (we cannot
+    comment) and its checkpoint, which holds source code, is queued for deletion. A queued or
+    running run is superseded so it spends nothing more. Does NOT commit."""
+    now = datetime.now(UTC)
+    in_scope = or_(ReviewRun.installation_id == installation_id, ReviewRun.repo.in_(repos))
+    held = session.execute(
+        update(ReviewRun)
+        .where(in_scope, ReviewRun.status == AWAITING_CONFIRMATION)
+        .values(status=CLOSED, finished_at=now, expired_comment_posted=True, purge_checkpoint=True)
+    )
+    running = session.execute(
+        update(ReviewRun)
+        .where(ReviewRun.repo.in_(repos), ReviewRun.status.in_((QUEUED, RUNNING)))
+        .values(status=SUPERSEDED, finished_at=now)
+    )
+    return int(held.rowcount), int(running.rowcount)  # type: ignore[attr-defined]
+
+
 def list_checkpoints_to_purge(session: Session) -> list[str]:
     return list(
         session.scalars(
@@ -807,9 +831,16 @@ def day_start(now: datetime) -> datetime:
 
 
 def cost_since(session: Session, since: datetime) -> Decimal:
-    """What runs started since `since` have cost so far (a running run counts what it has used)."""
+    """What has been spent since `since`: runs that finished since then, plus queued and running
+    ones (what they have used so far). By finish time, not start time: a run started yesterday
+    and re-run today (/review, a reopen) spends today's money."""
     total = session.scalar(
-        select(func.coalesce(func.sum(ReviewRun.cost_usd), 0)).where(ReviewRun.started_at >= since)
+        select(func.coalesce(func.sum(ReviewRun.cost_usd), 0)).where(
+            or_(
+                ReviewRun.finished_at >= since,
+                ReviewRun.finished_at.is_(None) & ReviewRun.status.in_((QUEUED, RUNNING)),
+            )
+        )
     )
     return Decimal(total or 0)
 

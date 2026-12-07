@@ -200,3 +200,10 @@ def test_reaper_works_on_postgres(pg: Engine) -> None:
         assert worker.requeue_stale(s, datetime.now(UTC), 600) == []
     with Session(pg) as s:
         assert s.scalars(select(Job)).one().status == "queued"
+
+
+def test_lease_times_use_the_database_clock(pg: Engine) -> None:
+    with Session(pg) as session:
+        now = worker.db_now(session)
+        assert now.tzinfo is not None
+        assert now == session.scalar(select(func.now()))  # same transaction: the same instant
