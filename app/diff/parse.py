@@ -16,6 +16,16 @@ class ParsedFile:
     removed_lines: frozenset[int] = frozenset()  # OLD-file numbers of deleted lines (LEFT side)
 
 
+def split_lines(text: str) -> list[str]:
+    """Lines as git and GitHub count them: only "\n" ends a line (a trailing "\r" is dropped).
+    `str.splitlines()` also splits on \\v, \\f, \\x1c-\\x1e, \\x85, U+2028 and U+2029, which an
+    attacker can put inside one line to shift line numbers or hide text from a line-based check."""
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return [line.removesuffix("\r") for line in lines]
+
+
 def parse_patch(path: str, patch: str) -> ParsedFile:
     """Parse one file's `patch` text from the GitHub files API.
 

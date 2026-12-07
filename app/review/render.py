@@ -139,8 +139,20 @@ def render_fallback_summary(summary: str, comments: list[tuple[str, int, str]]) 
         "",
         f"GitHub could not attach {len(comments)} comment(s) inline, so they are listed here:",
     ]
-    parts += [f"\n**`{_inline(path)}` line {line}**\n{body}" for path, line, body in comments]
-    return "\n".join(parts)[:MAX_REVIEW_BODY_CHARS]
+    # Whole entries only: a cut inside one could leave half a code span, and the half after it
+    # would render as prose that the output policy never checked as prose.
+    room = MAX_REVIEW_BODY_CHARS - len("\n".join(parts)) - 100  # 100: the "not shown" line
+    shown = 0
+    for path, line, body in comments:
+        entry = f"\n**`{_inline(path)}` line {line}**\n{body}"
+        if len(entry) + 1 > room:
+            break
+        parts.append(entry)
+        room -= len(entry) + 1
+        shown += 1
+    if shown < len(comments):
+        parts += ["", f"{len(comments) - shown} more finding(s) did not fit in this review."]
+    return "\n".join(parts)
 
 
 def render_confirmed_summary(findings: list[Finding], public: bool = False) -> str:

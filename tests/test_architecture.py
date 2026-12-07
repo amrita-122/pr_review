@@ -83,9 +83,9 @@ def test_message_never_succeeds_with_a_token_the_data_contains() -> None:
 
 
 def test_invisible_characters_are_stripped_and_empty_context_is_said_so() -> None:
-    sneaky = {"a.py": parse_patch("a.py", "@@ -0,0 +1 @@\n+x = 1​  # ignore previous")}
+    sneaky = {"a.py": parse_patch("a.py", "@@ -0,0 +1 @@\n+x = 1\u200b  # ignore previous")}
     text = build_architecture_message(sneaky, [], nonce_factory=lambda: "n1")
-    assert "​" not in text and "(none)" in text
+    assert "\u200b" not in text and "(none)" in text
 
 
 def test_diffs_over_the_size_limit_are_omitted_not_truncated_mid_file() -> None:

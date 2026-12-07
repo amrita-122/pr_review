@@ -53,7 +53,7 @@ def test_issue_and_pr_cross_references_are_rejected(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "report to security@example.org",  # an address, not a link
+        "report to `security@example.org`",  # in a code span GitHub does not link the address
         "use os.path.join and config.json and self.name.lower()",
         "a // comment with a space is fine",
         "call `evil.example` literally",  # inside a code span nothing is linked
