@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from app.diff.parse import ParsedFile
+from app.diff.parse import ParsedFile, split_lines
 
 # Fixed names worth showing next to almost any change: where trust boundaries usually live.
 FIXED_CANDIDATES = (
@@ -53,7 +53,7 @@ def is_safe_path(path: str) -> bool:
 
 def _modules(parsed: ParsedFile) -> list[str]:
     found: list[str] = []
-    for line in parsed.numbered.splitlines():
+    for line in split_lines(parsed.numbered):
         added = _ADDED.match(line)
         if added is None:
             continue

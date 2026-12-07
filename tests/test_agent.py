@@ -274,3 +274,12 @@ def test_output_problem_allows_text_that_is_also_in_the_diff() -> None:
     assert output_problem(f"quote: {LONG_LINE}", seen, diff_text=LONG_LINE) is None
     assert output_problem(f"quote: {LONG_LINE}", seen, diff_text="") == LEAK_COPY
     assert output_problem("short", seen, diff_text="") is None
+
+
+async def test_read_file_numbers_lines_like_git() -> None:
+    """A form feed inside a line must not shift the "L<n>:" numbers the agent cites."""
+    repo = DirSnapshot({"app/db.py": "a = 1\x0cb = 2\nc = 3\n"})
+    model = ScriptedModel([tool("read_file", path="app/db.py"), submit()])
+    await investigator(model)(CHANGED, repo, None)
+    [result] = tool_results(model, 1)
+    assert "lines 1-2 of 2" in result.content and "L2: c = 3" in result.content
