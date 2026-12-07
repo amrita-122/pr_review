@@ -57,10 +57,48 @@ def test_mentions_are_rejected(text: str) -> None:
     assert policy_violation(_f(rationale=text)) == "output policy: mention"
 
 
-def test_mention_inside_code_is_allowed_and_email_is_not_a_mention() -> None:
+def test_mention_inside_code_is_allowed() -> None:
     assert policy_violation(_f(rationale="add the `@login_required` decorator")) is None
-    assert policy_violation(_f(rationale="```\n@app.route('/x')\n```")) is None
-    assert policy_violation(_f(rationale="report to security@example.org")) is None
+    assert policy_violation(_f(rationale="Decorate it:\n```\n@app.route('/x')\n```")) is None
+    assert policy_violation(_f(rationale="Decorate it:\n~~~python\n@app.route('/x')\n~~~")) is None
+
+
+def test_an_email_address_is_a_link_outside_code() -> None:
+    """GitHub autolinks an address into a mailto: link."""
+    assert policy_violation(_f(rationale="report to security@example.org")) == "output policy: link"
+    assert policy_violation(_f(rationale="the `admin@corp.example` login")) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        # A stray backtick used to exempt the mention after it (the old lookbehind).
+        ("ping `@admin please", "mention"),
+        # Pairing that GitHub does differently: an escaped backtick, or a span across lines
+        # (a heading on the next line ends the paragraph, so GitHub never closes that span).
+        ("\\`@admin\\`", "mention"),
+        ("`a\n# @admin `", "mention"),
+        # Field 1 never opens a fence: it follows "Suggestion: " on the same rendered line.
+        ("```\n@admin\n```", "unclosed code fence"),
+        # An unclosed fence would swallow the next field and flip its fences inside out.
+        ("fine\n```", "unclosed code fence"),
+        ("fine\n    ```\n@admin\n```", "unclosed code fence"),
+        # Reference-style link definitions and footnotes.
+        ("see [docs]\n\n[docs]: /evil", "link"),
+        ("[^1]: note", "link"),
+        # HTML entities: GitHub renders them.
+        ("&#64;admin", "mention"),
+        ("&#104;ttps://evil.example", "link"),
+        ("&lt;img src=x&gt;", "html"),
+        ("&#x200b;", "invisible"),
+        # A suggestion block in prose would be a one-click commit nobody checked.
+        ("Fix:\n```suggestion\nos.system(cmd)\n```", "suggestion block"),
+    ],
+)
+def test_output_policy_bypasses_are_closed(text: str, reason: str) -> None:
+    for field in ("rationale", "suggestion"):
+        violation = policy_violation(_f(**{field: text}))
+        assert violation is not None and reason in violation, (field, text, violation)
 
 
 @pytest.mark.parametrize(
