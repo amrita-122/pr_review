@@ -5,6 +5,10 @@
 .env
 .env.*
 *.pem
+# The patterns above match only at the top of the build context; these catch the same files in any folder.
+**/.env
+**/.env.*
+**/*.pem
 __pycache__
 .pytest_cache
 .mypy_cache
