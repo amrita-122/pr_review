@@ -848,6 +848,7 @@ async def _confirm(payload: ConfirmJobPayload) -> str:
                 [f for f in outcome.findings if not follow_up or f.severity.value in held_names],
                 ([] if follow_up else outcome.dropped) + private_rows,
                 replace_severities=held_names if follow_up else None,
+                keep_private_and_notes=True,
             ),
         )
 

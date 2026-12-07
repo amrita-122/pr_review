@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ConfirmDenial, FindingRow, ReviewRun
 from app.review.schemas import Finding
-from app.review.visibility import PRIVATE_DELIVERED
+from app.review.visibility import PRIVATE_DELIVERED, PRIVATE_FAILED
 
 MAX_ERROR_CHARS = 500
 
@@ -250,13 +250,25 @@ def save_findings(
     dropped: list[tuple[Finding, str]],
     *,
     replace_severities: frozenset[str] | None = None,
+    keep_private_and_notes: bool = False,
 ) -> None:
     """Record a run's findings; a retry replaces them. `replace_severities` limits what is
     replaced: the follow-up review after /confirm saves only the held severities and must keep
-    the rows (and GitHub ids) of the findings that were posted in the first review."""
+    the rows (and GitHub ids) of the findings that were posted in the first review.
+    `keep_private_and_notes` (the /confirm path) also keeps the rows of findings sent to the
+    private channel and the architecture notes: the resumed review does not carry them, and
+    without their rows the next push would send a duplicate advisory and repeat the notes."""
     stale = delete(FindingRow).where(FindingRow.run_id == run_id)
     if replace_severities is not None:
         stale = stale.where(FindingRow.severity.in_(replace_severities))
+    if keep_private_and_notes:
+        stale = stale.where(
+            FindingRow.category != ARCH_CATEGORY,
+            or_(
+                FindingRow.drop_reason.is_(None),
+                FindingRow.drop_reason.not_in((PRIVATE_DELIVERED, PRIVATE_FAILED)),
+            ),
+        )
     session.execute(stale)
     rows = [(f, True, None) for f in posted] + [(f, False, reason) for f, reason in dropped]
     session.add_all(
