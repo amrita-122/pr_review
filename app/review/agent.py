@@ -16,6 +16,7 @@ ARGUMENTS (model output that untrusted text may have steered). So:
 """
 
 import asyncio
+import json
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -146,8 +147,16 @@ class ContextNote(BaseModel):
 
 
 def _parse_each_item(items: object, schema: type[BaseModel], what: str) -> list[Any]:
-    """Parse a list one item at a time: a bad item costs only itself."""
+    """Parse a list one item at a time: a bad item costs only itself. A list sent as a JSON string
+    (some models do) is read; any other shape is logged, so it is never a silent "nothing found"."""
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except ValueError:
+            pass
     if not isinstance(items, list):
+        if items is not None:
+            logger.warning("agent_submission_not_a_list", field=what, got=type(items).__name__)
         return []
     parsed: list[Any] = []
     for item in items:

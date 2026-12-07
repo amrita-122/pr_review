@@ -274,3 +274,27 @@ def test_output_problem_allows_text_that_is_also_in_the_diff() -> None:
     assert output_problem(f"quote: {LONG_LINE}", seen, diff_text=LONG_LINE) is None
     assert output_problem(f"quote: {LONG_LINE}", seen, diff_text="") == LEAK_COPY
     assert output_problem("short", seen, diff_text="") is None
+
+
+def test_a_submission_sent_as_a_json_string_is_read_and_a_wrong_shape_is_logged() -> None:
+    """Some models send a list argument as a JSON string; reading it as "no findings" would
+    silently lose the investigation."""
+    import json
+
+    from structlog.testing import capture_logs
+
+    from app.review.agent import Submission
+
+    item = {
+        "file_path": "a.py",
+        "line": 2,
+        "severity": "high",
+        "category": "injection",
+        "title": "t",
+        "rationale": "r",
+    }
+    parsed = Submission.model_validate({"findings": json.dumps([item])})
+    assert [f.title for f in parsed.findings] == ["t"]
+    with capture_logs() as logs:
+        assert Submission.model_validate({"findings": {"oops": 1}}).findings == []
+    assert any(e["event"] == "agent_submission_not_a_list" for e in logs)
