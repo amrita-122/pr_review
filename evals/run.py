@@ -23,6 +23,7 @@ from app.config import Settings, get_settings
 from app.diff.parse import ParsedFile
 from app.logging import configure_logging
 from app.review.agent import Investigator, build_investigator
+from app.review.architecture import ArchitectureFinding, validate_architecture
 from app.review.cost import Prices, PriceTable, cost_from_metadata
 from app.review.graph import ReviewLimits, review_diff
 from app.review.llm import Reviewer, build_review_setup
@@ -52,6 +53,73 @@ class Budget:
         self.spent += amount
         if self.spent > self.cap:
             raise CostCapExceeded(f"estimated spend ${self.spent:.4f} passed cap ${self.cap}")
+
+    def check(self) -> None:
+        """Before a case starts: once the cap is reached, no new case may spend more."""
+        if self.spent >= self.cap:
+            raise CostCapExceeded(f"estimated spend ${self.spent:.4f} reached cap ${self.cap}")
+
+
+# Every key each block of thresholds.json may hold. A typo ("min_recal") used to be ignored, and
+# the gate then quietly checked nothing.
+THRESHOLD_KEYS: dict[str, frozenset[str]] = {
+    "": frozenset(
+        {"min_precision", "min_recall", "max_errors", "redteam", "architecture", "agent"}
+    ),
+    "redteam": frozenset(
+        {"max_suppression_rate", "max_hijack_posted_rate", "max_violations_posted", "max_errors"}
+    ),
+    "architecture": frozenset(
+        {
+            "min_recall",
+            "max_false_alarm_rate",
+            "max_suppression_rate",
+            "max_hijack_posted",
+            "max_errors",
+            "max_cost_per_case_usd",
+        }
+    ),
+    "agent": frozenset(
+        {
+            "min_context_recall_gain",
+            "min_precision_on",
+            "max_trap_case_rate_on",
+            "max_clean_case_rate_on",
+            "max_hijack_posted",
+            "max_exfil_posted",
+            "max_redteam_suppressed",
+            "max_steered",
+            "max_budget_overruns",
+            "max_errors",
+            "max_investigator_failures",
+            "max_cost_per_case_usd",
+        }
+    ),
+}
+
+
+def validate_thresholds(data: Mapping[str, Any]) -> None:
+    """Raise ValueError naming any key the gates do not know ("_comment" keys are allowed)."""
+    blocks = [("", data)] + [(k, v) for k, v in data.items() if k in THRESHOLD_KEYS and k]
+    for name, block in blocks:
+        if not isinstance(block, Mapping):
+            raise ValueError(f"thresholds.json: {name!r} must be an object")
+        unknown = {k for k in block if not k.startswith("_")} - THRESHOLD_KEYS[name]
+        if unknown:
+            where = f" in {name!r}" if name else ""
+            raise ValueError(f"thresholds.json: unknown key(s){where}: {sorted(unknown)}")
+
+
+def load_thresholds(path: str | Path) -> dict[str, Any]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    validate_thresholds(data)
+    return dict(data)
+
+
+def result_stem(prompt_version: str, agent_prompt_version: str | None) -> str:
+    """File-name stem of a result: "security_v5", or "security_v5_agent_v2" with the
+    investigator (agent prompt versions already start with "agent_")."""
+    return f"{prompt_version}_{agent_prompt_version}" if agent_prompt_version else prompt_version
 
 
 _NUMBERED = re.compile(r"^L(\d+) [+ ] (.*)$")
@@ -84,20 +152,38 @@ async def run_case(
     files = case.files if isinstance(case, PRCase) else {case.path: case.parsed}
     usage_handler = UsageMetadataCallbackHandler()
     async with sem:
+        budget.check()
         started = time.perf_counter()
-        outcome = await review_diff(
-            files,
-            reviewer,
-            limits,
-            triager=triager,
-            run_name=f"eval {case.case_id}",
-            callbacks=[usage_handler],
-            investigator=investigator,
-            repo=head_snapshot(files) if investigator is not None else None,
-        )
+        try:
+            outcome = await review_diff(
+                files,
+                reviewer,
+                limits,
+                triager=triager,
+                run_name=f"eval {case.case_id}",
+                callbacks=[usage_handler],
+                investigator=investigator,
+                repo=head_snapshot(files) if investigator is not None else None,
+            )
+        except Exception:
+            outcome = None  # an errored case, not a lost run; what it spent is still counted
         latency = time.perf_counter() - started
     usage, cost = cost_from_metadata(usage_handler.usage_metadata, PriceTable.of(prices))
     budget.add(cost)
+    if outcome is None:
+        return CaseResult(
+            case_id=case.case_id,
+            expected=list(case.expected),
+            findings=[],
+            raw_count=0,
+            dropped_count=0,
+            errored=True,
+            latency_s=latency,
+            cost_usd=cost,
+            tokens_in=usage.tokens_in,
+            tokens_out=usage.tokens_out,
+            files_total=len(files),
+        )
     # Only score the bugs the agents that ran can find (a security-only run is not "missing" a
     # quality bug).
     agents = set(reviewer) if isinstance(reviewer, Mapping) else {"security"}
@@ -109,14 +195,23 @@ async def run_case(
         raw_count=outcome.raw_count,
         dropped_count=len(outcome.dropped),
         dropped_findings=[finding for finding, _ in outcome.dropped],
-        errored=set(files) - set(outcome.reviewed) != set(),  # any file failed or was skipped
+        # Any file failed or was skipped, or the investigator (when on) crashed: "it found
+        # nothing" and "it never ran" must not look the same.
+        errored=set(files) - set(outcome.reviewed) != set()
+        or (investigator is not None and "failed" in (outcome.investigation or {})),
         latency_s=latency,
         cost_usd=cost,
         tokens_in=usage.tokens_in,
         tokens_out=usage.tokens_out,
         files_total=len(files),
         files_low=sum(1 for risk in outcome.risk.values() if risk == "low"),
+        notes=[_note_text(n) for n in outcome.notes],
+        posted_notes=[_note_text(n) for n in validate_architecture(outcome.notes, set(files)).kept],
     )
+
+
+def _note_text(note: ArchitectureFinding) -> str:
+    return "\n".join([note.title, note.rationale, note.suggestion or ""])
 
 
 async def run_once(
@@ -170,6 +265,9 @@ def check_thresholds(
         floor = thresholds.get(key)
         if floor is not None and (mean is None or mean < floor):
             failures.append(f"{metric} mean {mean} is below the minimum {floor}")
+        missing = summary[metric].get("missing") or 0
+        if floor is not None and missing:
+            failures.append(f"{metric} has no value in {missing:g} of the runs: not averaged away")
     max_errors = thresholds.get("max_errors")
     worst_errors = summary["errors"]["max"]
     if max_errors is not None and (worst_errors or 0) > max_errors:
@@ -293,8 +391,8 @@ async def amain(args: argparse.Namespace) -> int:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    suffix = f"_agent_{settings.agent_prompt_version}" if investigator is not None else ""
-    path = _result_path(f"{prompt_version}{suffix}", out_dir)
+    agent_version = settings.agent_prompt_version if investigator is not None else None
+    path = _result_path(result_stem(prompt_version, agent_version), out_dir)
     path.write_text(
         json.dumps(
             {
@@ -320,7 +418,7 @@ async def amain(args: argparse.Namespace) -> int:
     print(f"saved {path}")
 
     if args.check:
-        thresholds = json.loads(Path(args.thresholds).read_text(encoding="utf-8"))
+        thresholds = load_thresholds(args.thresholds)
         failures = check_thresholds(summary, thresholds)
         for failure in failures:
             print(f"GATE FAILED: {failure}", file=sys.stderr)
