@@ -175,3 +175,25 @@ def test_a_non_ascii_signature_is_refused_not_a_crash() -> None:
     from app.github.webhooks import verify_signature
 
     assert verify_signature("secret-0123456789", b"{}", "sha256=" + "\u00e9" * 64) is False
+
+
+def test_webhook_database_work_runs_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The session is synchronous: on the event loop, one slow query would stall every request."""
+    import asyncio
+
+    from app import main
+
+    seen: list[bool] = []
+    real = main.record_delivery
+
+    def spy(*args: object, **kwargs: object) -> bool:
+        try:
+            asyncio.get_running_loop()
+            seen.append(True)  # on the loop: blocking it
+        except RuntimeError:
+            seen.append(False)  # a worker thread
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(main, "record_delivery", spy)
+    post_signed(body_with_action("opened"))
+    assert seen == [False]
