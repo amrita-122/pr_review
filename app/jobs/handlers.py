@@ -10,6 +10,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import httpx
@@ -1039,7 +1040,9 @@ async def _deliver_private(
             delivered += 1
             continue
         reason = await _try_private(payload, token, finding, settings, delivered)
-        delivered += reason == PRIVATE_DELIVERED
+        if reason == PRIVATE_DELIVERED:
+            delivered += 1
+            _critical(partial(runs.record_private_delivery, run_id=run_id, finding=finding))
         results.append((finding, reason))
     _record("private_count", lambda s: runs.set_private_count(s, run_id, len(results)))
     return results

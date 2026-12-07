@@ -723,6 +723,24 @@ def delivered_private(session: Session, run_id: str) -> set[tuple[str, str, int]
     return {(r.file, r.category, r.line) for r in rows}
 
 
+def record_private_delivery(session: Session, run_id: str, finding: Finding) -> None:
+    """One finding was just sent to the private channel. Recorded at once (not with the run's
+    other findings, later) so a job that dies in between does not send it again on retry."""
+    session.add(
+        FindingRow(
+            run_id=run_id,
+            file=finding.file_path,
+            line=finding.line,
+            severity=finding.severity.value,
+            category=finding.category.value,
+            title=finding.title,
+            posted=False,
+            drop_reason=PRIVATE_DELIVERED,
+        )
+    )
+    session.commit()
+
+
 def set_repo_private(session: Session, run_id: str, private: bool | None) -> None:
     """The repository's visibility changed since the run was queued (ADR 0008)."""
     run = session.get(ReviewRun, run_id)
