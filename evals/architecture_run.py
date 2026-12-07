@@ -42,7 +42,7 @@ from app.review.context import ContextFile
 from app.review.cost import PriceTable, cost_from_metadata
 from app.review.llm import build_chat_model, load_prompt
 from evals.architecture_cases import CASES, ArchCase
-from evals.run import CostCapExceeded
+from evals.run import CostCapExceeded, load_thresholds
 
 RESULTS_DIR = Path(__file__).parent / "results"
 THRESHOLDS_FILE = Path(__file__).parent / "thresholds.json"
@@ -271,7 +271,7 @@ def main() -> None:
     print(f"{'usage':14} {report['usage']}")
     print(f"saved {RESULTS_DIR / name}")
     if args.check:
-        thresholds = json.loads(Path(args.thresholds).read_text(encoding="utf-8"))
+        thresholds = load_thresholds(args.thresholds)
         failures = check_thresholds(report, thresholds.get("architecture", {}))
         for failure in failures:
             print(f"GATE FAILED: {failure}")
