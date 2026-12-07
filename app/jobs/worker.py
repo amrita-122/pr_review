@@ -247,6 +247,8 @@ async def _on_failure(claimed: ClaimedJob, failure: JobFailure, settings: Settin
     run_id = claimed.payload.get("run_id")
     me = claimed.worker_id or None
     delay = backoff_delay(claimed.attempts, settings.job_backoff_base_seconds)
+    if failure.retry_after is not None:  # GitHub said when its rate limit lifts: not before
+        delay = max(delay, failure.retry_after)
     # The job first: a worker that lost its lease must not touch the run another worker now owns.
     with get_session() as session:
         if final:
