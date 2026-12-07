@@ -23,7 +23,11 @@ from app.db.session import get_session
 from app.diff.filters import skip_reason
 from app.diff.parse import DiffParseError, ParsedFile, parse_patch
 from app.github.advisories import create_draft_advisory
-from app.github.auth import get_installation_token, invalidate_installation_token
+from app.github.auth import (
+    get_app_bot_login,
+    get_installation_token,
+    invalidate_installation_token,
+)
 from app.github.client import (
     ReviewComment,
     changed_files_between,
@@ -542,8 +546,9 @@ async def _post_once(
     done_at = None if run is None else (run.held_posted_at if held else run.posted_at)
     if done_at is not None:
         return "already_posted"
+    author = await get_app_bot_login()
     if await review_exists(
-        token, payload.owner, payload.repo, payload.number, payload.head_sha, marker
+        token, payload.owner, payload.repo, payload.number, payload.head_sha, marker, author=author
     ):
         # A previous attempt posted, then died before recording it.
         _critical(lambda s: runs.mark_posted(s, run_id, held=held))
@@ -559,7 +564,7 @@ async def _post_once(
             raise
         # GitHub rejects the WHOLE review if one comment can't be placed. Never lose the review.
         logger.warning("inline_comments_rejected_posting_summary_only")
-        if await review_exists(*args, marker):  # re-check: never post a second review
+        if await review_exists(*args, marker, author=author):  # never post a second review
             _critical(lambda s: runs.mark_posted(s, run_id, held=held))
             return "already_posted"
         fallback = render_fallback_summary(summary, [(c.path, c.line, c.body) for c in comments])

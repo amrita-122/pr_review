@@ -32,6 +32,10 @@ FILES = [
 ]
 
 
+BOT_LOGIN = "test-app[bot]"  # what GET /app would give; seeded by conftest
+BOT_USER = {"login": BOT_LOGIN, "type": "Bot"}
+
+
 def token_response(minutes: int = 60) -> httpx.Response:
     expires = (datetime.now(UTC) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return httpx.Response(201, json={"token": "ghs_tok", "expires_at": expires})
