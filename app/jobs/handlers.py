@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 import structlog
-from langchain_core.callbacks import UsageMetadataCallbackHandler
+from langchain_core.callbacks import BaseCallbackHandler, UsageMetadataCallbackHandler
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -451,7 +451,14 @@ async def _run(
         private_dropped = await _deliver_private(payload, token, outcome, settings)
         dropped = outcome.dropped + private_dropped
         notes, arch_rows = await _architecture_step(
-            payload, token, parsed_files, outcome, private_dropped, settings, snapshot
+            payload,
+            token,
+            parsed_files,
+            outcome,
+            private_dropped,
+            settings,
+            snapshot,
+            callbacks=[usage_handler],
         )
         notes = [*notes, *incremental_note]
         if outcome.pending:
@@ -1056,6 +1063,7 @@ async def _architecture_step(
     private_dropped: list[Dropped],
     settings: Settings,
     snapshot: DirSnapshot | None = None,
+    callbacks: list[BaseCallbackHandler] | None = None,
 ) -> tuple[list[str], list[tuple[str, str, str, str]]]:
     """Line-less notes: the architecture agent (ADR 0009) and the investigator's findings on files
     outside the diff (ADR 0013). Returns (summary lines, rows for the database).
@@ -1084,7 +1092,7 @@ async def _architecture_step(
                 max_chars_per_file=settings.architecture_max_chars_per_file,
                 max_total_chars=settings.architecture_max_total_chars,
             )
-            found = await architect(reviewed, context)
+            found = await architect(reviewed, context, {"callbacks": callbacks or []})
             context_paths = {f.path for f in context}
         except Exception as exc:
             logger.warning("architecture_step_failed", error=type(exc).__name__)

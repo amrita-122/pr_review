@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 HANDLED_EVENT = "pull_request"
 ISSUE_COMMENT_EVENT = "issue_comment"
@@ -14,6 +14,10 @@ CONFIRM_COMMAND = "/confirm"
 DISMISS_COMMAND = "/dismiss"
 REVIEW_COMMAND = "/review"  # re-run a review that failed, was skipped or was rate limited
 REVIEW_COMMENT_EVENT = "pull_request_review_comment"
+# Sent to every GitHub App without a subscription. These actions take our access away.
+INSTALLATION_EVENT = "installation"
+INSTALLATION_REPOS_EVENT = "installation_repositories"
+ACCESS_LOST = {INSTALLATION_EVENT: ("deleted", "suspend"), INSTALLATION_REPOS_EVENT: ("removed",)}
 # A human GitHub login. It ends up in a URL path (/collaborators/{login}/permission).
 LOGIN_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}$")
 
@@ -116,6 +120,13 @@ class Comment(BaseModel):
     id: int
     body: str
     user: CommentUser
+    # Set by GitHub from the commenter's relation to the repo, not by the commenter. A hint only:
+    # the worker still asks GitHub for the real permission before acting.
+    author_association: str | None = None
+
+    @property
+    def maybe_maintainer(self) -> bool:
+        return self.author_association in ("OWNER", "MEMBER", "COLLABORATOR")
 
 
 class IssueRef(BaseModel):
@@ -123,6 +134,7 @@ class IssueRef(BaseModel):
     user: CommentUser | None = None  # the author of the PR (a PR is an issue)
     # Only present when the comment is on a PR. Plain issues omit it.
     pull_request: dict[str, Any] | None = None
+    state: str | None = None  # "open" or "closed" (a merged PR is closed)
 
 
 class IssueCommentEvent(BaseModel):
@@ -179,10 +191,7 @@ class IssueCommentEvent(BaseModel):
         return self.is_command_request and self.command == "confirm"
 
 
-class ReviewComment(BaseModel):
-    id: int
-    body: str
-    user: CommentUser
+class ReviewComment(Comment):
     in_reply_to_id: int | None = None  # set when the comment is a reply in a review thread
 
 
@@ -263,6 +272,31 @@ def is_confirm_command(body: str) -> bool:
     return body.strip() == CONFIRM_COMMAND
 
 
+class RepoName(BaseModel):
+    full_name: str
+
+
+class InstallationRef(BaseModel):
+    id: int
+
+
+class InstallationEvent(BaseModel):
+    """`installation` / `installation_repositories`: only what says which access was lost."""
+
+    action: str
+    installation: InstallationRef
+    repositories: list[RepoName] = Field(default_factory=list)  # installation: the repos it had
+    repositories_removed: list[RepoName] = Field(default_factory=list)
+
+    @property
+    def repo_names(self) -> list[str]:
+        return [r.full_name for r in [*self.repositories, *self.repositories_removed]]
+
+
+def parse_installation_event(body: bytes) -> InstallationEvent:
+    return InstallationEvent.model_validate_json(body)
+
+
 def parse_pull_request_event(body: bytes) -> PullRequestEvent:
     """Parse a verified webhook body. Raises pydantic.ValidationError if malformed."""
     return PullRequestEvent.model_validate_json(body)
@@ -296,5 +330,6 @@ def verify_signature(secret: str, body: bytes, header: str | None) -> bool:
     # Create a new HMAC object using the secret and the request body
     mac = hmac.new(secret.encode(), msg=body, digestmod=hashlib.sha256)
 
-    # Compare the computed HMAC with the signature from the header
-    return hmac.compare_digest(mac.hexdigest(), signature)
+    # Compare as bytes: compare_digest raises TypeError on a str with non-ASCII characters, and
+    # the header is attacker-controlled (that would be a 500, not a 401).
+    return hmac.compare_digest(mac.hexdigest().encode(), signature.encode("utf-8", "replace"))

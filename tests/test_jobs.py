@@ -6,6 +6,7 @@ import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
+import anthropic
 import httpx
 import pytest
 import respx
@@ -620,6 +621,13 @@ def test_backoff_grows_is_capped_and_jittered() -> None:
         assert expected * 0.8 <= delay <= expected * 1.2
 
 
+def expire_lease(db: Session) -> None:
+    """The worker that claimed the job died an hour ago: its 600-second lease has long expired."""
+    for job in db.scalars(select(Job).where(Job.status == "running")):
+        job.locked_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+
+
 def test_job_deadline_is_shorter_than_the_lease() -> None:
     s = get_settings()
     assert s.job_deadline_seconds < s.job_lease_seconds  # a live job must never be reaped
@@ -694,6 +702,16 @@ def _status_error(status: int, headers: dict[str, str] | None = None) -> httpx.H
         (httpx.ConnectError("no route"), "github", True, "GitHub ConnectError"),
         (TimeoutError(), "timeout", True, "TimeoutError"),
         (RuntimeError("password=hunter2"), "internal", True, "RuntimeError"),
+        (
+            anthropic.OverloadedError(
+                "overloaded",
+                response=httpx.Response(529, request=httpx.Request("POST", "https://x")),
+                body=None,
+            ),
+            "model",
+            True,
+            "model OverloadedError",
+        ),
     ],
 )
 def test_classify(exc: Exception, reason: str, transient: bool, message: str) -> None:
@@ -712,11 +730,11 @@ async def test_review_survives_a_worker_that_died_mid_job(
     db_session: Session, enqueue: Enqueue, drain: Drain, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Kill the worker mid-review: after the lease expires the review is posted, exactly once."""
-    settings_env(monkeypatch, job_lease_seconds="-1")  # every running job counts as stale
     event = make_event()
     gh = Pipeline(event)
     enqueue(event)
     dead = worker.claim_job(db_session, "dead-worker", datetime.now(UTC))  # claimed, then killed
+    expire_lease(db_session)
     assert dead is not None and gh.reviews.call_count == 0
 
     await drain()  # the restarted worker reaps the stale lease and does the work
@@ -732,12 +750,12 @@ async def test_review_survives_a_worker_that_died_mid_job(
 async def test_worker_killed_after_github_accepted_the_review_does_not_double_post(
     db_session: Session, enqueue: Enqueue, drain: Drain, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings_env(monkeypatch, job_lease_seconds="-1")  # every running job counts as stale
     event = make_event()
     gh = Pipeline(event)
     enqueue(event)
     run_id = run_of(db_session).id
     assert worker.claim_job(db_session, "dead-worker", datetime.now(UTC)) is not None
+    expire_lease(db_session)
     # GitHub has the review (with our marker) but the worker died before writing posted_at.
     gh.reviews_list.mock(
         return_value=httpx.Response(

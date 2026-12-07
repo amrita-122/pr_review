@@ -172,3 +172,16 @@ async def test_a_run_for_an_old_head_is_not_revived(db_session: Session, drain: 
 
 def test_setting_defaults() -> None:
     assert get_settings().review_command_enabled is True
+
+
+@pytest.mark.parametrize("status", ["failed", "closed"])
+def test_review_on_a_closed_pr_costs_nothing(db_session: Session, status: str) -> None:
+    """A closed PR gets no more reviews (its held run is `closed`, which reopening re-runs)."""
+    import json
+
+    make_run(db_session, status)
+    raw = json.loads(comment(body="/review"))
+    raw["issue"]["state"] = "closed"
+    resp = post_signed(json.dumps(raw).encode(), event="issue_comment")
+    assert resp.json() == {"status": "ignored"}
+    assert db_session.scalars(select(Job)).all() == []

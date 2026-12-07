@@ -73,5 +73,9 @@ variable "app_settings" {
     CONFIRM_SEVERITIES   = "critical"
     PRIVATE_CHANNEL      = "none" # ADR 0008/0011: stays none until the 10.21 hand check is done
     LANGSMITH_TRACING    = "false"
+
+    # Spend and abuse limits (10.34): unlimited by default in the app, so set them here.
+    MAX_COST_PER_DAY_USD         = "10"
+    MAX_RUNS_PER_AUTHOR_PER_HOUR = "10"
   }
 }

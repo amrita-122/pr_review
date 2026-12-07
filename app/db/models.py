@@ -68,8 +68,12 @@ class ReviewRun(Base):
     head_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     prompt_version: Mapped[str] = mapped_column(String)
     model: Mapped[str] = mapped_column(String)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(0))
@@ -121,7 +125,7 @@ class FindingRow(Base):
     drop_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     # Where GitHub put it (10.14): needed to reply to it, resolve its thread, or recognise it later.
     github_review_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    github_comment_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    github_comment_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     github_node_id: Mapped[str | None] = mapped_column(String, nullable=True)
     # Set when a later push no longer reproduces this finding (10.16): the commit that fixed it.
     fixed_in_sha: Mapped[str | None] = mapped_column(String, nullable=True)
