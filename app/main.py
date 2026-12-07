@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -87,7 +88,15 @@ async def handle_webhook(
     body = await _read_capped_body(request, settings.max_webhook_body_bytes)
     if not verify_signature(secret, body, signature):
         raise HTTPException(status_code=401)
+    # The session is synchronous: its queries run in a worker thread, not on the event loop.
+    return await run_in_threadpool(_dispatch, session, body, event, delivery_id)
 
+
+def _dispatch(
+    session: Session, body: bytes, event: str | None, delivery_id: str | None
+) -> dict[str, str]:
+    """Everything after the signature check: parse, record, enqueue. Blocking database work."""
+    settings = get_settings()
     if event == ISSUE_COMMENT_EVENT:
         return _handle_issue_comment(session, body, delivery_id)
 
