@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 HANDLED_EVENT = "pull_request"
 ISSUE_COMMENT_EVENT = "issue_comment"
@@ -14,6 +14,10 @@ CONFIRM_COMMAND = "/confirm"
 DISMISS_COMMAND = "/dismiss"
 REVIEW_COMMAND = "/review"  # re-run a review that failed, was skipped or was rate limited
 REVIEW_COMMENT_EVENT = "pull_request_review_comment"
+# Sent to every GitHub App without a subscription. These actions take our access away.
+INSTALLATION_EVENT = "installation"
+INSTALLATION_REPOS_EVENT = "installation_repositories"
+ACCESS_LOST = {INSTALLATION_EVENT: ("deleted", "suspend"), INSTALLATION_REPOS_EVENT: ("removed",)}
 # A human GitHub login. It ends up in a URL path (/collaborators/{login}/permission).
 LOGIN_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}$")
 
@@ -262,6 +266,31 @@ def is_confirm_command(body: str) -> bool:
     """Exact match only. The bot's own 'reply /confirm' comment contains the word,
     so `"/confirm" in body` would let the bot approve itself."""
     return body.strip() == CONFIRM_COMMAND
+
+
+class RepoName(BaseModel):
+    full_name: str
+
+
+class InstallationRef(BaseModel):
+    id: int
+
+
+class InstallationEvent(BaseModel):
+    """`installation` / `installation_repositories`: only what says which access was lost."""
+
+    action: str
+    installation: InstallationRef
+    repositories: list[RepoName] = Field(default_factory=list)  # installation: the repos it had
+    repositories_removed: list[RepoName] = Field(default_factory=list)
+
+    @property
+    def repo_names(self) -> list[str]:
+        return [r.full_name for r in [*self.repositories, *self.repositories_removed]]
+
+
+def parse_installation_event(body: bytes) -> InstallationEvent:
+    return InstallationEvent.model_validate_json(body)
 
 
 def parse_pull_request_event(body: bytes) -> PullRequestEvent:

@@ -186,3 +186,44 @@ def test_review_command_can_bring_back_a_closed_hold(db_session: Session) -> Non
     post_signed(closed_body(updated_at="2026-11-10T10:01:00Z"))
     assert runs.requeue(db_session, "a1") is True
     assert status_of(db_session, "a1") == runs.QUEUED
+
+
+# --- the App loses access: uninstalled, suspended, or the repository removed ----------------------
+
+
+def installation_body(event: str, action: str, installation_id: int = 1) -> bytes:
+    raw: dict = {"action": action, "installation": {"id": installation_id}}
+    repo = {"full_name": REPO}
+    if event == "installation":
+        raw["repositories"] = [repo]
+    else:
+        raw["repositories_removed"] = [repo]
+    return json.dumps(raw).encode()
+
+
+@pytest.mark.parametrize(
+    ("event", "action"),
+    [
+        ("installation", "deleted"),
+        ("installation", "suspend"),
+        ("installation_repositories", "removed"),
+    ],
+)
+def test_losing_access_closes_held_runs_and_stops_queued_ones(
+    db_session: Session, event: str, action: str
+) -> None:
+    make_run(db_session, "held", held=True)
+    make_run(db_session, "queued", held=False)
+    resp = post_signed(installation_body(event, action), event=event)
+    assert resp.status_code == 202 and resp.json() == {"status": "access_lost"}
+    assert status_of(db_session, "held") == "closed"  # its checkpoint (source code) is purged
+    assert status_of(db_session, "queued") == "superseded"
+
+
+def test_other_installation_events_change_nothing(db_session: Session) -> None:
+    make_run(db_session, "held", held=True)
+    resp = post_signed(installation_body("installation", "created"), event="installation")
+    assert (
+        resp.json() == {"status": "ignored"}
+        and status_of(db_session, "held") == "awaiting_confirmation"
+    )

@@ -472,6 +472,30 @@ def close_pr_runs(
     return int(held.rowcount), int(running.rowcount)  # type: ignore[attr-defined]
 
 
+def close_runs_without_access(
+    session: Session, installation_id: int, repos: list[str]
+) -> tuple[int, int]:
+    """The App was uninstalled or suspended, or these repos were removed from it. Returns
+    (held_closed, in_progress_superseded).
+
+    A held run can never be posted or confirmed now: it becomes `closed` QUIETLY (we cannot
+    comment) and its checkpoint, which holds source code, is queued for deletion. A queued or
+    running run is superseded so it spends nothing more. Does NOT commit."""
+    now = datetime.now(UTC)
+    in_scope = or_(ReviewRun.installation_id == installation_id, ReviewRun.repo.in_(repos))
+    held = session.execute(
+        update(ReviewRun)
+        .where(in_scope, ReviewRun.status == AWAITING_CONFIRMATION)
+        .values(status=CLOSED, finished_at=now, expired_comment_posted=True, purge_checkpoint=True)
+    )
+    running = session.execute(
+        update(ReviewRun)
+        .where(ReviewRun.repo.in_(repos), ReviewRun.status.in_((QUEUED, RUNNING)))
+        .values(status=SUPERSEDED, finished_at=now)
+    )
+    return int(held.rowcount), int(running.rowcount)  # type: ignore[attr-defined]
+
+
 def list_checkpoints_to_purge(session: Session) -> list[str]:
     return list(
         session.scalars(

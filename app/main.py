@@ -12,12 +12,14 @@ from app.db import runs
 from app.db.deliveries import record_delivery
 from app.db.session import get_session
 from app.github.webhooks import (
+    ACCESS_LOST,
     CLOSED_ACTION,
     HANDLED_ACTIONS,
     HANDLED_EVENT,
     ISSUE_COMMENT_EVENT,
     REVIEW_COMMENT_EVENT,
     IssueCommentEvent,
+    parse_installation_event,
     parse_issue_comment_event,
     parse_pull_request_event,
     parse_review_comment_event,
@@ -91,6 +93,9 @@ async def handle_webhook(
     if event == REVIEW_COMMENT_EVENT:
         return _handle_review_comment(session, body, delivery_id)
 
+    if event in ACCESS_LOST:
+        return _handle_installation(session, body, event, delivery_id)
+
     if event != HANDLED_EVENT:
         return {"status": "ignored"}
 
@@ -134,6 +139,29 @@ async def handle_webhook(
         session.commit()
         return {"status": "duplicate"}
     return {"status": "accepted"}
+
+
+def _handle_installation(
+    session: Session, body: bytes, event: str, delivery_id: str | None
+) -> dict[str, str]:
+    """Uninstalled, suspended, or repositories removed: what is held or queued there can never be
+    posted. Held runs are closed (their checkpoints purged), queued ones stopped."""
+    try:
+        install = parse_installation_event(body)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid payload") from None
+    if install.action not in ACCESS_LOST[event]:
+        return {"status": "ignored"}
+    if delivery_id is None:
+        raise HTTPException(status_code=400, detail="Missing X-GitHub-Delivery")
+    if not record_delivery(session, delivery_id, event, install.action):
+        return {"status": "duplicate"}
+    held, stopped = runs.close_runs_without_access(
+        session, install.installation.id, install.repo_names
+    )
+    session.commit()
+    logger.info("app_access_lost", action=install.action, held_closed=held, stopped=stopped)
+    return {"status": "access_lost"}
 
 
 def _handle_issue_comment(session: Session, body: bytes, delivery_id: str | None) -> dict[str, str]:
