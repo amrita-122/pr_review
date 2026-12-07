@@ -24,11 +24,14 @@ RUNNING = "running"
 OK = "ok"
 FAILED = "failed"
 SUPERSEDED = "superseded"
-RERUNNABLE = ("failed", "superseded", "skipped")  # what /review may bring back
+RERUNNABLE = ("failed", "superseded", "skipped", "closed")  # what /review may bring back
 SKIPPED = "skipped"  # over the daily budget: nothing was reviewed or posted
 AWAITING_CONFIRMATION = "awaiting_confirmation"  # held for a maintainer's /confirm (Phase 8)
 CONFIRMING = "confirming"  # a /confirm was accepted; the held review is being posted
 EXPIRED = "expired"  # nobody confirmed in time; never posted
+# Held when the PR was closed; never posted. Reopening the same commit reviews it again, so a
+# close + reopen cannot make a held finding disappear.
+CLOSED = "closed"
 DISMISSED = "dismissed"  # a maintainer dismissed the held review; never posted
 # A newer push replaces all of these. (A held or confirming run for an old commit must not post.)
 IN_FLIGHT = (QUEUED, RUNNING, AWAITING_CONFIRMATION, CONFIRMING)
@@ -412,8 +415,9 @@ def close_pr_runs(
 ) -> tuple[int, int]:
     """The PR was closed or merged (no commit). Returns (held_expired, in_progress_superseded).
 
-    - A held run becomes `expired` QUIETLY (no comment on a dead PR) and its checkpoint is queued
-      for deletion. Nobody can /confirm it any more: confirmation only claims held runs.
+    - A held run becomes `closed` QUIETLY (no comment on a dead PR) and its checkpoint is queued
+      for deletion. Nobody can /confirm it any more: confirmation only claims held runs. A
+      reopen of the same commit (or /review) reviews it again.
     - A queued/running run is superseded: it must not spend more money or post.
     - A run stamped LATER than this event belongs to a push or reopen that the close preceded
       (deliveries can arrive out of order): it is left alone.
@@ -431,7 +435,7 @@ def close_pr_runs(
     held = session.execute(
         update(ReviewRun)
         .where(*conditions, ReviewRun.status == AWAITING_CONFIRMATION)
-        .values(status=EXPIRED, finished_at=now, expired_comment_posted=True, purge_checkpoint=True)
+        .values(status=CLOSED, finished_at=now, expired_comment_posted=True, purge_checkpoint=True)
     )
     running = session.execute(
         update(ReviewRun)
@@ -445,7 +449,7 @@ def list_checkpoints_to_purge(session: Session) -> list[str]:
     return list(
         session.scalars(
             select(ReviewRun.id).where(
-                ReviewRun.purge_checkpoint.is_(True), ReviewRun.status == EXPIRED
+                ReviewRun.purge_checkpoint.is_(True), ReviewRun.status.in_((EXPIRED, CLOSED))
             )
         ).all()
     )
@@ -790,19 +794,31 @@ def create_skipped(session: Session, **kwargs: Any) -> None:
         run.finished_at = datetime.now(UTC)
 
 
+# A run brought back for another attempt starts with a clean slate, except `posted_at`: the
+# same commit's review is already on the PR and must not be posted twice. The hold state is reset
+# so a run that is held again is announced again, and `purge_checkpoint` is cleared so the purge
+# sweep cannot delete the checkpoint of the attempt that is now running.
+RERUN_RESET: dict[str, object] = {
+    "status": QUEUED,
+    "error": None,
+    "failure_reason": None,
+    "finished_at": None,
+    "failure_comment_posted": False,
+    "awaiting_since": None,
+    "pending_comment_posted": False,
+    "expired_comment_posted": False,
+    "held_posted_at": None,
+    "purge_checkpoint": False,
+}
+
+
 def requeue(session: Session, run_id: str) -> bool:
-    """failed / superseded / skipped -> queued, atomically. False if it was not in such a state
-    (two /review comments race: only one wins, so only one job is queued)."""
+    """failed / superseded / skipped / closed -> queued, atomically. False if it was not in such
+    a state (two /review comments race: only one wins, so only one job is queued)."""
     result = session.execute(
         update(ReviewRun)
         .where(ReviewRun.id == run_id, ReviewRun.status.in_(RERUNNABLE))
-        .values(
-            status=QUEUED,
-            error=None,
-            failure_reason=None,
-            finished_at=None,
-            failure_comment_posted=False,
-        )
+        .values(**RERUN_RESET)
     )
     session.commit()
     return bool(result.rowcount)  # type: ignore[attr-defined]

@@ -342,7 +342,12 @@ async def _run(
     current = _critical(lambda s: runs.get_run(s, run_id))
     if current is not None and current.status == runs.AWAITING_CONFIRMATION:
         return await _announce_pending(payload, 0, settings)
-    if current is not None and current.status in (runs.CONFIRMING, runs.EXPIRED, runs.OK):
+    if current is not None and current.status in (
+        runs.CONFIRMING,
+        runs.EXPIRED,
+        runs.CLOSED,
+        runs.OK,
+    ):
         logger.info("run_skipped", reason=f"already {current.status}")
         return "already_handled"
     if not _critical(
