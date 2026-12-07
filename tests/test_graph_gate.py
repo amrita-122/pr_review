@@ -1,7 +1,10 @@
 """The human-confirmation gate: pause on held findings, resume once, never start over."""
 
+import asyncio
+
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import NodeCancelledError
 
 from app.diff.parse import ParsedFile, parse_patch
 from app.review.checkpoint import checkpoint_serde
@@ -131,3 +134,46 @@ async def test_pre_skipped_files_appear_once_and_survive_a_resume() -> None:
     resumed = await resume_review(THREAD, reviewer, LIMITS, HOLD, saver, approved=True)
     assert paused.skipped == [("uv.lock", "lockfile")]
     assert resumed.skipped == [("uv.lock", "lockfile")]
+
+
+class CrashOnce:
+    """A worker that dies in the middle of the review (killed, redeployed, cancelled) on the
+    first file, after the other file's review was already checkpointed."""
+
+    def __init__(self) -> None:
+        self.crashed = False
+
+    async def __call__(self, path: str, numbered: str) -> list[Finding]:
+        if path == "b.py" and not self.crashed:
+            self.crashed = True
+            raise asyncio.CancelledError  # the job deadline; not caught per file
+        return [finding(path, Severity.HIGH)]
+
+
+async def test_a_run_that_died_midway_is_reviewed_again_not_reported_clean() -> None:
+    """A dead run's checkpoint also has `next` set. It must not be taken for a pause at the gate
+    (which would post 'No findings' from an empty, half-written state)."""
+    saver = InMemorySaver(serde=checkpoint_serde())
+    reviewer = CrashOnce()
+    args = (files("a.py", "b.py"), reviewer, LIMITS)
+    kwargs = {"hold_severities": HOLD, "checkpointer": saver, "thread_id": THREAD}
+    with pytest.raises((asyncio.CancelledError, NodeCancelledError)):
+        await review_diff(*args, **kwargs)  # type: ignore[arg-type]
+    outcome = await review_diff(*args, **kwargs)  # type: ignore[arg-type]
+    assert outcome.pending == 0
+    assert sorted(f.file_path for f in outcome.findings) == ["a.py", "b.py"]
+
+
+async def test_resume_refuses_a_thread_that_never_reached_the_gate() -> None:
+    saver = InMemorySaver(serde=checkpoint_serde())
+    with pytest.raises((asyncio.CancelledError, NodeCancelledError)):
+        await review_diff(
+            files("a.py", "b.py"),
+            CrashOnce(),
+            LIMITS,
+            hold_severities=HOLD,
+            checkpointer=saver,
+            thread_id=THREAD,
+        )
+    with pytest.raises(ValueError, match="gate"):
+        await resume_review(THREAD, must_not_be_called, LIMITS, HOLD, saver, approved=True)

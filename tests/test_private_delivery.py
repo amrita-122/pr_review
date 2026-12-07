@@ -19,7 +19,7 @@ from app.review.render import PUBLIC_CLOSING_LINE, render_summary
 from app.review.schemas import Category, Finding, Severity
 from app.review.visibility import PRIVATE_DELIVERED, PRIVATE_FAILED, divert, is_private_only
 from tests.helpers import Pipeline
-from tests.test_jobs import RAW, Drain, Enqueue, run_of
+from tests.test_jobs import RAW, Drain, Enqueue, make_due, run_of
 
 TITLE = "UNIQUE-TITLE-7731 SQL injection"
 RATIONALE = "UNIQUE-RATIONALE-7731 the query is built with an f-string"
@@ -430,3 +430,31 @@ async def test_an_agent_duplicate_of_a_private_finding_is_not_counted_as_merged(
     assert outcome.findings == [] and len(outcome.private) == 1
     summary, _ = handlers._render(outcome, public=True)
     assert "merged" not in summary
+@respx.mock
+async def test_a_retry_after_a_crash_does_not_send_the_same_advisory_twice(
+    db_session: Session, enqueue: Enqueue, drain: Drain, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The job dies after the advisory was created but before the run's findings were saved
+    (here: the step right after delivery fails). The retry must not create it again."""
+    channel(monkeypatch, "advisory")
+    use_reviewers(monkeypatch, [finding()])
+    gh = Pipeline(EVENT)
+    advisory = respx.post(ADVISORIES).mock(return_value=httpx.Response(201, json={}))
+    real_step = handlers._architecture_step
+    calls = {"n": 0}
+
+    async def flaky_step(*args, **kwargs):  # type: ignore[no-untyped-def]  # noqa: ANN002, ANN003, ANN202
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.ConnectError("boom")
+        return await real_step(*args, **kwargs)
+
+    monkeypatch.setattr(handlers, "_architecture_step", flaky_step)
+    enqueue(EVENT)
+    await drain()
+    make_due(db_session)  # the retry, now
+    await drain()
+
+    assert calls["n"] == 2  # it really was retried
+    assert advisory.call_count == 1
+    assert gh.reviews.call_count == 1

@@ -541,14 +541,16 @@ async def review_diff(
             raise ValueError("thread_id is required with a checkpointer")
         config["configurable"] = {"thread_id": thread_id}
         existing = await app.aget_state(config)
-        if existing.next:  # already paused: a job retry. Do not start again.
+        if _paused_at_gate(existing):  # a job retry of a held review: do not start again
             return _to_outcome(
                 existing.values,
                 _held_count(existing.values["validated"], hold_severities),
                 hold_severities,
             )
         if existing.values:
-            # Finished earlier (stale). Without this the findings reducer appends duplicates.
+            # Finished earlier (stale), or died part-way (worker killed, deadline): start over.
+            # Without this the findings reducer appends duplicates, and a half-written state
+            # would be reported as a clean review.
             await checkpointer.adelete_thread(thread_id)
 
     final = await app.ainvoke(initial, config=config)
@@ -559,6 +561,12 @@ async def review_diff(
                 snap.values, _held_count(snap.values["validated"], hold_severities), hold_severities
             )
     return _to_outcome(final, 0)
+
+
+def _paused_at_gate(snapshot: Any) -> bool:
+    """Stopped by the gate's interrupt, waiting for /confirm. `snapshot.next` alone is not enough:
+    a run that died part-way also has a next step, but no interrupt."""
+    return any(task.interrupts for task in snapshot.tasks)
 
 
 async def resume_review(
@@ -580,6 +588,10 @@ async def resume_review(
     )
     config: dict[str, Any] = {"configurable": {"thread_id": thread_id}}
     snapshot = await app.aget_state(config)
+    if snapshot.next and not _paused_at_gate(snapshot):
+        # Died before the gate: never run the rest of the review from here (this graph was built
+        # without the repo's visibility or known findings, so it must not validate anything).
+        raise ValueError("review did not reach the gate")
     if not snapshot.next:
         if not snapshot.values:
             raise ValueError("no paused review for this thread")  # deleted or never held

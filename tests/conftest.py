@@ -16,7 +16,7 @@ from app.jobs.worker import run_worker
 from app.main import app, get_db
 from app.review.fake import review_file
 from app.review.schemas import Finding
-from tests.helpers import PRIVATE_PEM
+from tests.helpers import BOT_LOGIN, PRIVATE_PEM
 
 TEST_SECRET = "test-webhook-secret"  # noqa: S105
 
@@ -41,9 +41,12 @@ def github_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("GITHUB_PRIVATE_KEY_BASE64", base64.b64encode(PRIVATE_PEM.encode()).decode())
     get_settings.cache_clear()
     auth._token_cache.clear()
+    auth._bot_login.clear()
+    auth._bot_login["12345"] = BOT_LOGIN  # tests never call GET /app unless they clear this
     yield
     get_settings.cache_clear()
     auth._token_cache.clear()
+    auth._bot_login.clear()
 
 
 @pytest.fixture(autouse=True)

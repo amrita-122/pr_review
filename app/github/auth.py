@@ -11,6 +11,8 @@ REFRESH_MARGIN_SECONDS = 300
 
 # installation_id -> (token, expires_at)
 _token_cache: dict[int, tuple[str, datetime]] = {}
+# app id -> the login our App posts as, e.g. "pr-review-bot[bot]" (fixed for the App)
+_bot_login: dict[str, str] = {}
 
 
 def build_app_jwt(app_id: str, private_key_pem: str, now: int | None = None) -> str:
@@ -49,9 +51,36 @@ async def get_installation_token(installation_id: int) -> str:
     return str(token)
 
 
+async def get_app_bot_login() -> str:
+    """The login our App posts as: "<app slug>[bot]", from GET /app (cached per app id)."""
+    app_id = get_settings().github_app_id
+    cached = _bot_login.get(app_id)
+    if cached is not None:
+        return cached
+    app_jwt = build_app_jwt(app_id, _load_private_key())
+    async with github_client() as client:
+        response = await client.get(
+            "/app",
+            headers={
+                "Authorization": f"Bearer {app_jwt}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+        )
+    response.raise_for_status()
+    login = f"{response.json()['slug']}[bot]"
+    _bot_login[app_id] = login
+    return login
+
+
 def invalidate_installation_token(installation_id: int) -> None:
     """Forget a cached token (e.g. GitHub answered 401) so the next call fetches a new one."""
     _token_cache.pop(installation_id, None)
 
 
-__all__ = ["GITHUB_API", "get_installation_token", "invalidate_installation_token"]
+__all__ = [
+    "GITHUB_API",
+    "get_app_bot_login",
+    "get_installation_token",
+    "invalidate_installation_token",
+]
