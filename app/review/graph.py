@@ -30,6 +30,9 @@ logger = structlog.get_logger()
 
 MAX_CONCURRENT_FILES = 5  # parallel model calls; keeps us under provider rate limits
 AGENT_NOT_ENABLED = "category's reviewer not enabled"
+# ADR 0008: an investigator finding that repeats a finding bound for the private channel. Not
+# MERGED: the summary counts merges, and on a public PR that count would hint at the hidden one.
+MERGED_PRIVATE = "duplicate of a privately delivered finding"
 NOTE_DISTANCE = 3  # ADR 0014: a context note attaches to a finding within this many lines
 
 ContextItem = tuple[str, int, str]  # (file, new-file line, note): plain data, safe to checkpoint
@@ -274,6 +277,7 @@ def attach_context_notes(
 
 def _add_investigator(
     base: list[Finding],
+    hidden: list[Finding],
     extra: list[Finding],
     reviewed: Mapping[str, ParsedFile],
     known: tuple[KnownFinding, ...],
@@ -283,7 +287,8 @@ def _add_investigator(
 ) -> tuple[list[Finding], list[Finding], list[Dropped]]:
     """The investigator's line findings, checked exactly like the others, AFTER the per-file ones:
     a duplicate of a per-file finding is dropped (never merged over it), and they only fill comment
-    slots that are left. -> (kept, private, dropped)."""
+    slots that are left. `base` = per-file findings that may go on the PR, `hidden` = those bound
+    for the private channel (public repo). -> (kept, private, dropped)."""
     allowed: list[Finding] = []
     dropped: list[Dropped] = []
     for finding in extra:
@@ -308,6 +313,8 @@ def _add_investigator(
     for finding in kept:
         if any(_same_problem(finding, other) for other in base):
             dropped.append((finding, MERGED))
+        elif any(_same_problem(finding, other) for other in hidden):
+            dropped.append((finding, MERGED_PRIVATE))
         else:
             fresh.append(finding)
     fresh, private = divert(fresh, public)
@@ -330,8 +337,8 @@ def _validate(
         dropped = dropped + repeats
         # Public repo: high/critical security findings leave the PR pipeline here, so they cannot
         # use a comment slot, trigger a /confirm hold or reach any PR text (ADR 0008).
-        everything = list(kept)  # before diversion: a private finding is still "already reported"
         kept, private = divert(kept, public)
+        visible = list(kept)  # before the cap: a capped finding still counts as "already reported"
         kept, merged = aggregate(kept, limits.max_comments)
         # ADR 0014: notes join per-file findings that survived every check, after diversion, so a
         # note travels with its finding (to the PR, to a /confirm hold, or to the private channel).
@@ -344,7 +351,8 @@ def _validate(
             kept, on_pr = attach_context_notes(kept, context)
         private, off_pr = attach_context_notes(private, context)
         extra, extra_private, extra_dropped = _add_investigator(
-            everything,
+            visible,
+            private,
             state["agent_findings"],
             state["to_review"],
             known,

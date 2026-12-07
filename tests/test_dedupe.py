@@ -7,7 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.db import runs
 from app.db.models import FindingRow
-from app.review.dedupe import ALREADY_POSTED, LINE_TOLERANCE, KnownFinding, drop_repeats, is_repeat
+from app.review.dedupe import (
+    ALREADY_POSTED,
+    ALREADY_PRIVATE,
+    LINE_TOLERANCE,
+    KnownFinding,
+    drop_repeats,
+    is_repeat,
+)
 from app.review.render import render_summary
 from app.review.schemas import Category, Finding, Severity
 from tests.helpers import Pipeline
@@ -48,6 +55,14 @@ def test_drop_repeats_splits_new_from_repeated_with_a_reason() -> None:
     fresh, dropped = drop_repeats([repeated, new], KNOWN)
     assert fresh == [new] and dropped == [(repeated, ALREADY_POSTED)]
     assert drop_repeats([new], []) == ([new], [])
+
+
+def test_a_repeat_of_a_private_finding_gets_its_own_reason() -> None:
+    private = [KnownFinding(file="a.py", category="injection", line=10, private=True)]
+    repeated = finding(line=11)
+    assert drop_repeats([repeated], private) == ([], [(repeated, ALREADY_PRIVATE)])
+    both = [*private, *KNOWN]  # also visible: the visible one wins, it is the one counted
+    assert drop_repeats([repeated], both) == ([], [(repeated, ALREADY_POSTED)])
 
 
 def test_summary_never_calls_a_pr_with_open_findings_clean() -> None:

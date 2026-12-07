@@ -513,11 +513,11 @@ def record_denial(session: Session, run_id: str, login: str) -> bool:
 
 def list_known_findings(
     session: Session, repo: str, pr_number: int, exclude_run_id: str
-) -> list[tuple[str, str, int]]:
-    """(file, category, line) of every finding that is visible on this PR from OTHER runs:
-    posted, and not dismissed as a false positive."""
+) -> list[tuple[str, str, int, bool]]:
+    """(file, category, line, private) of every finding reported on this PR by OTHER runs: posted
+    and not dismissed as a false positive, or (private=True) delivered to the private channel."""
     rows = session.execute(
-        select(FindingRow.file, FindingRow.category, FindingRow.line)
+        select(FindingRow.file, FindingRow.category, FindingRow.line, FindingRow.drop_reason)
         .join(ReviewRun, ReviewRun.id == FindingRow.run_id)
         .where(
             ReviewRun.repo == repo,
@@ -532,7 +532,7 @@ def list_known_findings(
             ),
         )
     ).all()
-    return [(r.file, r.category, r.line) for r in rows]
+    return [(r.file, r.category, r.line, r.drop_reason == PRIVATE_DELIVERED) for r in rows]
 
 
 def list_open_findings(
@@ -761,6 +761,9 @@ def set_private_count(session: Session, run_id: str, count: int) -> None:
 ARCH_CATEGORY = "architecture"
 ARCH_NOTE = "architecture note (in the summary)"
 AGENT_NOTE = "investigator note (in the summary)"  # ADR 0013: stored with the architecture rows
+# ADR 0008: a note below high on a public repo. Not posted (free model text) and not "known", so a
+# later push looks at it again.
+NOTE_LEFT_OUT = "note left out (public repo)"
 
 
 def save_architecture_rows(
