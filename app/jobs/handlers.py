@@ -296,6 +296,11 @@ async def _post_pending_comment(
         _invalidate_on_401(exc, installation_id)
         _critical(lambda s: runs.release_pending_comment(s, run_id))
         return False
+    except BaseException:
+        # Cancelled (job deadline, shutdown) mid-post: give the claim back too, or no sweep would
+        # ever announce this hold. At worst the comment is posted twice; never zero times.
+        _critical(lambda s: runs.release_pending_comment(s, run_id))
+        raise
     return True
 
 
