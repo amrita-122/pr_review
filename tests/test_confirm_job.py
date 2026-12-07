@@ -79,6 +79,7 @@ async def hold_review(db: Session, saver: Saver) -> None:
         head_sha=EVENT.head_sha,
         prompt_version="v",
         model="m",
+        repo_private=True,  # EVENT's repository is private
     )
     assert runs.mark_running(db, RUN_ID, prompt_version="v", model="m")
     outcome = await review_diff(
@@ -358,3 +359,42 @@ async def test_a_failed_refusal_reply_changes_nothing(db_session: Session, saver
     await hold_review(db_session, saver)
     assert await run_confirm_job(confirm()) == "ignored"
     assert run_row(db_session).status == runs.AWAITING_CONFIRMATION
+
+
+@respx.mock
+async def test_confirm_after_the_repo_was_made_public_never_posts_the_held_finding(
+    db_session: Session, saver: Saver
+) -> None:
+    """ADR 0008: held while private (up to 72 hours), confirmed after the repo went public. The
+    critical security finding must go to the private channel, never onto the now-public PR."""
+    gh = Pipeline(EVENT)
+    gh.head.mock(
+        return_value=httpx.Response(
+            200, json={"head": {"sha": EVENT.head_sha}, "base": {"repo": {"private": False}}}
+        )
+    )
+    permission("admin")
+    await hold_review(db_session, saver)
+
+    for _ in range(3):  # the job is retried after it learns the repo is public
+        try:
+            await run_confirm_job(confirm())
+        except Exception:  # noqa: BLE001, S112 - JobFailure: the worker would retry
+            db_session.expire_all()
+            runs_row = run_row(db_session)
+            if runs_row.status == runs.CONFIRMING:
+                runs_row.status = runs.AWAITING_CONFIRMATION  # what the worker's failure path does
+                db_session.commit()
+            continue
+        break
+
+    text = " ".join(c.request.content.decode() for c in gh.reviews.calls).lower()
+    assert "sql injection" not in text
+    assert all(not json_comments(c) for c in gh.reviews.calls)
+    assert run_row(db_session).repo_private is False
+
+
+def json_comments(call: Any) -> list[Any]:
+    import json
+
+    return list(json.loads(call.request.content).get("comments", []))

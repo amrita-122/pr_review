@@ -84,13 +84,10 @@ def enqueue_review(session: Session, event: PullRequestEvent, settings: Settings
         )
     elif existing.status in IN_FLIGHT_OR_DONE:
         return False
-    else:  # failed or superseded earlier, and the same commit is back (reopened): run it again
+    else:  # failed, superseded or closed earlier, and the same commit is back: run it again
         run_id = existing.id
-        existing.status = runs.QUEUED
-        existing.error = None
-        existing.failure_reason = None
-        existing.finished_at = None
-        existing.failure_comment_posted = False
+        for name, value in runs.RERUN_RESET.items():
+            setattr(existing, name, value)
         existing.head_updated_at = stamp
         existing.repo_private = event.repo_private
 

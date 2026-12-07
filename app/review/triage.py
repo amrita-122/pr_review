@@ -30,7 +30,9 @@ Triager = Callable[[Mapping[str, ParsedFile]], Awaitable[dict[str, Risk]]]
 # Content that forces HIGH: sinks and secrets-shaped words anywhere in the diff text.
 _DANGEROUS = re.compile(
     r"\b(eval|exec|compile|subprocess|popen|pickle|marshal|yaml\.load|shell\s*=\s*True)\b"
-    r"|os\.system|verify\s*=\s*False|\bexecute\w*\s*\(|\b(select|insert|update|delete)\b.+\b"
+    # The gap is bounded: an unbounded ".+" backtracks to the end of the line for every "select",
+    # so one long padded line cost quadratic time (seconds, on the event loop).
+    r"|os\.system|verify\s*=\s*False|\bexecute\w*\s*\(|\b(select|insert|update|delete)\b.{1,300}?\b"
     r"(from|into|set|where)\b|render_template_string|innerHTML|dangerouslySetInnerHTML"
     r"|(password|passwd|secret|token|api[_-]?key|private[_-]?key|credential)"
     r"|\b(md5|sha1)\b|\brandom\.|allow_origins|access-control|\bcors\b"
