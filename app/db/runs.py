@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ConfirmDenial, FindingRow, ReviewRun
 from app.review.schemas import Finding
-from app.review.visibility import PRIVATE_DELIVERED
+from app.review.visibility import PRIVATE_DELIVERED, PRIVATE_FAILED
 
 MAX_ERROR_CHARS = 500
 
@@ -24,11 +24,14 @@ RUNNING = "running"
 OK = "ok"
 FAILED = "failed"
 SUPERSEDED = "superseded"
-RERUNNABLE = ("failed", "superseded", "skipped")  # what /review may bring back
+RERUNNABLE = ("failed", "superseded", "skipped", "closed")  # what /review may bring back
 SKIPPED = "skipped"  # over the daily budget: nothing was reviewed or posted
 AWAITING_CONFIRMATION = "awaiting_confirmation"  # held for a maintainer's /confirm (Phase 8)
 CONFIRMING = "confirming"  # a /confirm was accepted; the held review is being posted
 EXPIRED = "expired"  # nobody confirmed in time; never posted
+# Held when the PR was closed; never posted. Reopening the same commit reviews it again, so a
+# close + reopen cannot make a held finding disappear.
+CLOSED = "closed"
 DISMISSED = "dismissed"  # a maintainer dismissed the held review; never posted
 # A newer push replaces all of these. (A held or confirming run for an old commit must not post.)
 IN_FLIGHT = (QUEUED, RUNNING, AWAITING_CONFIRMATION, CONFIRMING)
@@ -156,10 +159,20 @@ def is_superseded(session: Session, run_id: str) -> bool:
     return run is not None and run.status == SUPERSEDED
 
 
+# Resting states a failed job attempt must never move a run out of: the review is posted, held,
+# being confirmed or finished for good. (A deadline can hit after the post, while closing fixed
+# threads, or after the hold was recorded, while writing the 'pending' comment.)
+SETTLED = (OK, AWAITING_CONFIRMATION, CONFIRMING, EXPIRED, CLOSED, DISMISSED, SUPERSEDED)
+# ...and the ones that must never be turned into `failed` (a confirm job's failure handles
+# `confirming` itself).
+NOT_FAILABLE = (OK, AWAITING_CONFIRMATION, EXPIRED, CLOSED, DISMISSED, SUPERSEDED)
+
+
 def set_retrying(session: Session, run_id: str, *, error: str, reason: str) -> None:
-    """An attempt failed but the job will be retried: back to queued, remember why."""
+    """An attempt failed but the job will be retried: back to queued, remember why. A run that
+    already reached a resting state stays there (the retry then finds nothing to do)."""
     run = session.get(ReviewRun, run_id)
-    if run is None or run.status == SUPERSEDED:
+    if run is None or run.status in SETTLED:
         return
     run.status = QUEUED
     run.error = error[:MAX_ERROR_CHARS]
@@ -198,16 +211,21 @@ def finish_run(
     status: str,
     error: str | None = None,
     failure_reason: str | None = None,
-) -> None:
+) -> bool:
+    """Set the final status. False (nothing changed) for a superseded run, and for `failed` on a
+    run that already settled: a review that was posted or held never becomes 'failed'."""
     run = session.get(ReviewRun, run_id)
     if run is None or run.status == SUPERSEDED:
-        return  # a superseded run stays superseded
+        return False  # a superseded run stays superseded
+    if status == FAILED and run.status in NOT_FAILABLE:
+        return False
     run.status = status
     run.finished_at = datetime.now(UTC)
     # Exception type + short message only: never a stack trace (may hold URLs or secrets).
     run.error = error[:MAX_ERROR_CHARS] if error else None
     run.failure_reason = failure_reason
     session.commit()
+    return True
 
 
 def claim_failure_comment(session: Session, run_id: str) -> bool:
@@ -232,13 +250,25 @@ def save_findings(
     dropped: list[tuple[Finding, str]],
     *,
     replace_severities: frozenset[str] | None = None,
+    keep_private_and_notes: bool = False,
 ) -> None:
     """Record a run's findings; a retry replaces them. `replace_severities` limits what is
     replaced: the follow-up review after /confirm saves only the held severities and must keep
-    the rows (and GitHub ids) of the findings that were posted in the first review."""
+    the rows (and GitHub ids) of the findings that were posted in the first review.
+    `keep_private_and_notes` (the /confirm path) also keeps the rows of findings sent to the
+    private channel and the architecture notes: the resumed review does not carry them, and
+    without their rows the next push would send a duplicate advisory and repeat the notes."""
     stale = delete(FindingRow).where(FindingRow.run_id == run_id)
     if replace_severities is not None:
         stale = stale.where(FindingRow.severity.in_(replace_severities))
+    if keep_private_and_notes:
+        stale = stale.where(
+            FindingRow.category != ARCH_CATEGORY,
+            or_(
+                FindingRow.drop_reason.is_(None),
+                FindingRow.drop_reason.not_in((PRIVATE_DELIVERED, PRIVATE_FAILED)),
+            ),
+        )
     session.execute(stale)
     rows = [(f, True, None) for f in posted] + [(f, False, reason) for f, reason in dropped]
     session.add_all(
@@ -412,8 +442,9 @@ def close_pr_runs(
 ) -> tuple[int, int]:
     """The PR was closed or merged (no commit). Returns (held_expired, in_progress_superseded).
 
-    - A held run becomes `expired` QUIETLY (no comment on a dead PR) and its checkpoint is queued
-      for deletion. Nobody can /confirm it any more: confirmation only claims held runs.
+    - A held run becomes `closed` QUIETLY (no comment on a dead PR) and its checkpoint is queued
+      for deletion. Nobody can /confirm it any more: confirmation only claims held runs. A
+      reopen of the same commit (or /review) reviews it again.
     - A queued/running run is superseded: it must not spend more money or post.
     - A run stamped LATER than this event belongs to a push or reopen that the close preceded
       (deliveries can arrive out of order): it is left alone.
@@ -431,7 +462,7 @@ def close_pr_runs(
     held = session.execute(
         update(ReviewRun)
         .where(*conditions, ReviewRun.status == AWAITING_CONFIRMATION)
-        .values(status=EXPIRED, finished_at=now, expired_comment_posted=True, purge_checkpoint=True)
+        .values(status=CLOSED, finished_at=now, expired_comment_posted=True, purge_checkpoint=True)
     )
     running = session.execute(
         update(ReviewRun)
@@ -445,7 +476,7 @@ def list_checkpoints_to_purge(session: Session) -> list[str]:
     return list(
         session.scalars(
             select(ReviewRun.id).where(
-                ReviewRun.purge_checkpoint.is_(True), ReviewRun.status == EXPIRED
+                ReviewRun.purge_checkpoint.is_(True), ReviewRun.status.in_((EXPIRED, CLOSED))
             )
         ).all()
     )
@@ -692,6 +723,32 @@ def delivered_private(session: Session, run_id: str) -> set[tuple[str, str, int]
     return {(r.file, r.category, r.line) for r in rows}
 
 
+def record_private_delivery(session: Session, run_id: str, finding: Finding) -> None:
+    """One finding was just sent to the private channel. Recorded at once (not with the run's
+    other findings, later) so a job that dies in between does not send it again on retry."""
+    session.add(
+        FindingRow(
+            run_id=run_id,
+            file=finding.file_path,
+            line=finding.line,
+            severity=finding.severity.value,
+            category=finding.category.value,
+            title=finding.title,
+            posted=False,
+            drop_reason=PRIVATE_DELIVERED,
+        )
+    )
+    session.commit()
+
+
+def set_repo_private(session: Session, run_id: str, private: bool | None) -> None:
+    """The repository's visibility changed since the run was queued (ADR 0008)."""
+    run = session.get(ReviewRun, run_id)
+    if run is not None:
+        run.repo_private = private
+        session.commit()
+
+
 def set_private_count(session: Session, run_id: str, count: int) -> None:
     run = session.get(ReviewRun, run_id)
     if run is not None:
@@ -790,19 +847,31 @@ def create_skipped(session: Session, **kwargs: Any) -> None:
         run.finished_at = datetime.now(UTC)
 
 
+# A run brought back for another attempt starts with a clean slate, except `posted_at`: the
+# same commit's review is already on the PR and must not be posted twice. The hold state is reset
+# so a run that is held again is announced again, and `purge_checkpoint` is cleared so the purge
+# sweep cannot delete the checkpoint of the attempt that is now running.
+RERUN_RESET: dict[str, object] = {
+    "status": QUEUED,
+    "error": None,
+    "failure_reason": None,
+    "finished_at": None,
+    "failure_comment_posted": False,
+    "awaiting_since": None,
+    "pending_comment_posted": False,
+    "expired_comment_posted": False,
+    "held_posted_at": None,
+    "purge_checkpoint": False,
+}
+
+
 def requeue(session: Session, run_id: str) -> bool:
-    """failed / superseded / skipped -> queued, atomically. False if it was not in such a state
-    (two /review comments race: only one wins, so only one job is queued)."""
+    """failed / superseded / skipped / closed -> queued, atomically. False if it was not in such
+    a state (two /review comments race: only one wins, so only one job is queued)."""
     result = session.execute(
         update(ReviewRun)
         .where(ReviewRun.id == run_id, ReviewRun.status.in_(RERUNNABLE))
-        .values(
-            status=QUEUED,
-            error=None,
-            failure_reason=None,
-            finished_at=None,
-            failure_comment_posted=False,
-        )
+        .values(**RERUN_RESET)
     )
     session.commit()
     return bool(result.rowcount)  # type: ignore[attr-defined]
