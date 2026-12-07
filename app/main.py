@@ -18,6 +18,7 @@ from app.github.webhooks import (
     HANDLED_EVENT,
     ISSUE_COMMENT_EVENT,
     REVIEW_COMMENT_EVENT,
+    Comment,
     IssueCommentEvent,
     parse_installation_event,
     parse_issue_comment_event,
@@ -141,6 +142,18 @@ async def handle_webhook(
     return {"status": "accepted"}
 
 
+def _refuse_for_free(session: Session, run_id: str, login: str, comment: Comment) -> bool:
+    """Ignore this command without a permission lookup? Yes for a login already refused on this
+    run, and for anyone once MAX_DENIED_LOGINS_PER_RUN logins were refused, EXCEPT a commenter
+    GitHub marks as owner, member or collaborator: else an author's throwaway accounts could fill
+    the cap and lock the real maintainer out of /confirm."""
+    if runs.is_denied(session, run_id, login):
+        return True
+    if comment.maybe_maintainer:
+        return False
+    return runs.denial_count(session, run_id) >= MAX_DENIED_LOGINS_PER_RUN
+
+
 def _handle_installation(
     session: Session, body: bytes, event: str, delivery_id: str | None
 ) -> dict[str, str]:
@@ -191,9 +204,7 @@ def _handle_issue_comment(session: Session, body: bytes, delivery_id: str | None
     if held is None:
         return {"status": "ignored"}  # not recorded: a later redelivery may still be useful
     # Already refused once, or too many different people refused: costs nothing, looks up nothing.
-    if runs.is_denied(session, held.id, comment_event.login) or (
-        runs.denial_count(session, held.id) >= MAX_DENIED_LOGINS_PER_RUN
-    ):
+    if _refuse_for_free(session, held.id, comment_event.login, comment_event.comment):
         return {"status": "ignored"}
 
     if not record_delivery(session, delivery_id, ISSUE_COMMENT_EVENT, comment_event.action):
@@ -227,9 +238,7 @@ def _handle_review_command(
     run = runs.latest_for_pr(session, repo, event.number)
     if run is None or run.status not in runs.RERUNNABLE:
         return {"status": "ignored"}
-    if runs.is_denied(session, run.id, event.login) or (
-        runs.denial_count(session, run.id) >= MAX_DENIED_LOGINS_PER_RUN
-    ):
+    if _refuse_for_free(session, run.id, event.login, event.comment):
         return {"status": "ignored"}
     if not record_delivery(session, delivery_id, ISSUE_COMMENT_EVENT, event.action):
         return {"status": "duplicate"}
@@ -276,9 +285,7 @@ def _handle_review_comment(
     if found is None:
         return {"status": "ignored"}  # a reply to somebody else's comment
     _, run_id = found
-    if runs.is_denied(session, run_id, event.login) or (
-        runs.denial_count(session, run_id) >= MAX_DENIED_LOGINS_PER_RUN
-    ):
+    if _refuse_for_free(session, run_id, event.login, event.comment):
         return {"status": "ignored"}
     if not record_delivery(session, delivery_id, REVIEW_COMMENT_EVENT, event.action):
         return {"status": "duplicate"}

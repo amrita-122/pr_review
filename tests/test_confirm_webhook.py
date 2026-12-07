@@ -182,14 +182,33 @@ def test_a_refused_login_is_ignored_without_queuing_another_job(db_session: Sess
     assert count(db_session, Job) == 1
 
 
-def test_after_many_refusals_every_confirm_is_ignored_for_free(db_session: Session) -> None:
+def stranger_comment() -> bytes:
+    raw = json.loads(comment())
+    raw["comment"]["author_association"] = "NONE"
+    return json.dumps(raw).encode()
+
+
+def test_after_many_refusals_a_strangers_confirm_is_ignored_for_free(db_session: Session) -> None:
     from app.main import MAX_DENIED_LOGINS_PER_RUN
 
     hold(db_session)
     for n in range(MAX_DENIED_LOGINS_PER_RUN):
         runs.record_denial(db_session, "run1", f"spammer{n}")
-    assert post_signed(comment(), event="issue_comment").json() == {"status": "ignored"}
+    assert post_signed(stranger_comment(), event="issue_comment").json() == {"status": "ignored"}
     assert count(db_session, Job) == 0
+
+
+def test_sock_puppets_cannot_lock_a_maintainer_out(db_session: Session) -> None:
+    """The author's throwaway accounts fill the refusal cap; GitHub still marks the maintainer
+    OWNER/MEMBER/COLLABORATOR (GitHub sets it, the commenter cannot), so their /confirm is
+    checked for real instead of being ignored."""
+    from app.main import MAX_DENIED_LOGINS_PER_RUN
+
+    hold(db_session)
+    for n in range(MAX_DENIED_LOGINS_PER_RUN):
+        runs.record_denial(db_session, "run1", f"puppet{n}")
+    assert post_signed(comment(), event="issue_comment").json() == {"status": "accepted"}
+    assert count(db_session, Job) == 1
 
 
 def test_the_pr_author_is_passed_to_the_job(db_session: Session) -> None:
