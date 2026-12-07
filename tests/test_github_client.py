@@ -8,7 +8,7 @@ import respx
 from app.github import auth
 from app.github.client import ReviewComment, list_pr_files, post_pr_comment, post_review
 from app.github.webhooks import PullRequestEvent
-from tests.helpers import PRIVATE_PEM, PUBLIC_PEM, token_response
+from tests.helpers import BOT_LOGIN, BOT_USER, PRIVATE_PEM, PUBLIC_PEM, token_response
 
 
 def test_app_jwt_claims() -> None:
@@ -212,12 +212,31 @@ async def test_review_exists_matches_commit_and_marker_across_pages() -> None:
     respx.get("https://api.github.com/repos/o/r/pulls/3/reviews").mock(
         return_value=httpx.Response(
             200,
-            json=[{"commit_id": "abc", "body": None}],
+            json=[{"user": BOT_USER, "commit_id": "abc", "body": None}],
             headers={"Link": f'<{page2}>; rel="next"'},
         )
     )
     respx.get(page2).mock(
-        return_value=httpx.Response(200, json=[{"commit_id": "abc", "body": "hi <!-- m -->"}])
+        return_value=httpx.Response(
+            200, json=[{"user": BOT_USER, "commit_id": "abc", "body": "hi <!-- m -->"}]
+        )
     )
-    assert await review_exists("tok", "o", "r", 3, "abc", "<!-- m -->") is True
-    assert await review_exists("tok", "o", "r", 3, "other-commit", "<!-- m -->") is False
+    assert await review_exists("tok", "o", "r", 3, "abc", "<!-- m -->", author=BOT_LOGIN) is True
+    assert (
+        await review_exists("tok", "o", "r", 3, "other-commit", "<!-- m -->", author=BOT_LOGIN)
+        is False
+    )
+
+
+@respx.mock
+async def test_app_bot_login_comes_from_get_app_and_is_cached() -> None:
+    from app.github import auth
+
+    auth._bot_login.clear()
+    route = respx.get("https://api.github.com/app").mock(
+        return_value=httpx.Response(200, json={"slug": "pr-review-bot"})
+    )
+    assert await auth.get_app_bot_login() == "pr-review-bot[bot]"
+    assert await auth.get_app_bot_login() == "pr-review-bot[bot]"
+    assert route.call_count == 1
+    assert route.calls.last.request.headers["authorization"].startswith("Bearer ")
