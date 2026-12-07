@@ -32,6 +32,7 @@ def _other_run(db: Session, cost: str) -> None:
             model="m",
             cost_usd=Decimal(cost),
             started_at=datetime.now(UTC),
+            finished_at=datetime.now(UTC),
         )
     )
     db.commit()
@@ -133,3 +134,29 @@ async def test_a_broken_alert_endpoint_never_raises(monkeypatch: pytest.MonkeyPa
     assert await send_alert(get_settings(), "x") is False
     respx.post(HOOK).mock(return_value=httpx.Response(500))
     assert await send_alert(get_settings(), "x") is False
+
+
+def test_the_daily_budget_counts_what_was_spent_today(db_session: Session) -> None:
+    """A run started yesterday and re-run today (/review, reopen) spends today's money."""
+    from datetime import timedelta
+
+    from app.db import runs
+
+    today = runs.day_start(datetime.now(UTC))
+    yesterday = today - timedelta(hours=2)
+    for run_id, started, finished, status, cost in [
+        ("rerun-today", yesterday, today + timedelta(minutes=5), "ok", "0.40"),
+        ("in-flight", yesterday, None, "running", "0.10"),
+        ("done-yesterday", yesterday, yesterday + timedelta(minutes=5), "ok", "9.00"),
+        ("held-for-days", yesterday, None, "awaiting_confirmation", "7.00"),
+    ]:
+        runs.create_queued(
+            db_session, run_id=run_id, repo="o/r", pr_number=1, head_sha=run_id,
+            prompt_version="v", model="m",
+        )  # fmt: skip
+        run = db_session.get(ReviewRun, run_id)
+        assert run is not None
+        run.started_at, run.finished_at = started, finished
+        run.status, run.cost_usd = status, Decimal(cost)
+    db_session.commit()
+    assert runs.cost_since(db_session, today) == Decimal("0.50")
