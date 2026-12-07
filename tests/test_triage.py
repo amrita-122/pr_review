@@ -163,7 +163,7 @@ async def test_text_claiming_low_risk_cannot_downgrade_a_rule_matched_file() -> 
 
 async def test_hidden_characters_cannot_hide_a_dangerous_pattern_from_the_rules() -> None:
     triager, _ = _triager({"": TriageResult(risk="low")})
-    sneaky = "res = ev​al(data)"  # zero-width space inside the name
+    sneaky = "res = ev\u200bal(data)"  # zero-width space inside the name
     assert await triager(_files(**{"app/utils/x.py": sneaky})) == {"app/utils/x.py": "high"}
 
 

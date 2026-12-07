@@ -92,7 +92,8 @@ def test_html_in_code_and_comparisons_are_allowed() -> None:
 
 
 def test_invisible_characters_are_rejected() -> None:
-    assert policy_violation(_f(rationale="fine​ text")) == "output policy: invisible characters"
+    hidden = _f(rationale="fine\u200b text")
+    assert policy_violation(hidden) == "output policy: invisible characters"
     assert policy_violation(_f(title=chr(0xE0041) + "x")) == "output policy: invisible characters"
 
 
