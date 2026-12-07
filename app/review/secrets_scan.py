@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping
 
-from app.diff.parse import ParsedFile
+from app.diff.parse import ParsedFile, split_lines
 from app.review.schemas import Agent, Category, ReviewFinding, Severity
 
 _ADDED = re.compile(r"^L(\d+) \+ (.*)$")
@@ -61,7 +61,7 @@ def _hit(code: str) -> tuple[str, Severity] | None:
 
 def scan_file(path: str, parsed: ParsedFile) -> list[ReviewFinding]:
     findings: list[ReviewFinding] = []
-    for raw in parsed.numbered.splitlines():
+    for raw in split_lines(parsed.numbered):
         added = _ADDED.match(raw)
         if added is None:
             continue
@@ -100,4 +100,4 @@ def looks_like_secret(text: str) -> bool:
     """True if any line of `text` holds a known key format or a high-entropy credential value.
     Used on the investigator's OUTPUT (ADR 0013): it read files outside the diff, so its text must
     never carry a secret it saw there."""
-    return any(_hit(line) is not None for line in text.splitlines())
+    return any(_hit(line) is not None for line in split_lines(text))

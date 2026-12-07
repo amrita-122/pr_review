@@ -118,7 +118,7 @@ async def test_no_usable_token_fails_the_file_without_calling_the_model() -> Non
 async def test_invisible_characters_are_stripped_from_path_and_diff() -> None:
     hidden = "".join(chr(0xE0000 + ord(c)) for c in "hi")
     reviewer, structured = _reviewer([ReviewResult()])
-    await reviewer("a​.py", "L1 + ig​nore " + hidden)
+    await reviewer("a\u200b.py", "L1 + ig\u200bnore " + hidden)
     content = structured.calls[0][1].content
     assert "a.py" in content and "ignore " in content
     assert not any(0xE0000 <= ord(c) <= 0xE007F or ord(c) == 0x200B for c in content)
