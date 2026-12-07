@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.review.cost import Prices, PriceTable
@@ -12,6 +12,11 @@ from app.review.schemas import Severity
 
 _PROMPT_DIR = Path(__file__).parent / "review" / "prompts"
 _PROMPT_NAME = re.compile(r"[a-z]+_v\d+")  # also keeps "../x" out of a file path
+# One model call at its worst: app/review/llm.py (and the agents) try 3 times with
+# wait_exponential(max=20) between tries.
+MODEL_ATTEMPTS = 3
+MODEL_BACKOFF_SECONDS = 40.0
+MIN_WEBHOOK_SECRET_CHARS = 16
 
 
 class Settings(BaseSettings):
@@ -21,28 +26,33 @@ class Settings(BaseSettings):
     smee_url: str | None = None
     database_url: str
     anthropic_api_key: SecretStr
-    model_review: str
-    max_files_per_pr: int = 30
-    max_chars_per_file: int = 20000
+    model_review: str = Field(min_length=1)
+    max_files_per_pr: int = Field(default=30, ge=1)
+    max_chars_per_file: int = Field(default=20000, ge=1)
     # Cost-exhaustion caps: the PR author controls the size of everything we send to the model.
-    max_total_chars_per_pr: int = 150_000
-    max_output_tokens: int = 2048  # per model call; bounds output spend and runaway generations
-    max_findings_per_file: int = 10
-    max_comments_per_review: int = 25
-    retention_deliveries_days: int = 30  # webhook_deliveries older than this are deleted
-    retention_jobs_days: int = 14  # finished (done/failed) jobs older than this are deleted
-    max_webhook_body_bytes: int = 2_000_000  # larger bodies are refused before the HMAC
-    max_listed_pages: int = 3  # pages of 100 files fetched from GitHub; the rest are not listed
+    max_total_chars_per_pr: int = Field(default=150_000, ge=1)
+    # per model call; bounds output spend and runaway generations
+    max_output_tokens: int = Field(default=2048, ge=1)
+    max_findings_per_file: int = Field(default=10, ge=1)
+    max_comments_per_review: int = Field(default=25, ge=1)
+    # webhook_deliveries older than this are deleted
+    retention_deliveries_days: int = Field(default=30, ge=1)
+    # finished (done/failed) jobs older than this are deleted
+    retention_jobs_days: int = Field(default=14, ge=1)
+    # larger bodies are refused before the HMAC
+    max_webhook_body_bytes: int = Field(default=2_000_000, ge=1)
+    # pages of 100 files fetched from GitHub; the rest are not listed
+    max_listed_pages: int = Field(default=3, ge=1)
     # Job queue (Phase 6). The job deadline must stay below the lease or a live job is reaped.
-    job_max_attempts: int = 3
-    job_poll_seconds: float = 2.0
-    job_lease_seconds: float = 600.0
-    job_deadline_seconds: float = 480.0
-    job_backoff_base_seconds: float = 30.0
-    shutdown_grace_seconds: float = 30.0
-    db_connect_timeout_seconds: int = 5
-    db_statement_timeout_ms: int = 15_000
-    model_timeout_seconds: float = 60.0
+    job_max_attempts: int = Field(default=3, ge=1)
+    job_poll_seconds: float = Field(default=2.0, gt=0)
+    job_lease_seconds: float = Field(default=600.0, gt=0)
+    job_deadline_seconds: float = Field(default=480.0, gt=0)
+    job_backoff_base_seconds: float = Field(default=30.0, ge=0)
+    shutdown_grace_seconds: float = Field(default=30.0, ge=0)
+    db_connect_timeout_seconds: int = Field(default=5, ge=1)
+    db_statement_timeout_ms: int = Field(default=15_000, ge=1)
+    model_timeout_seconds: float = Field(default=60.0, gt=0)
     # USD per million tokens; defaults are Claude Sonnet 5.5 list prices. Estimates only.
     price_input_per_mtok: Decimal = Decimal("2")
     price_output_per_mtok: Decimal = Decimal("10")
@@ -63,7 +73,8 @@ class Settings(BaseSettings):
     # "none" = nowhere but the database (fail closed); "advisory" = a draft security advisory
     # (needs the App permission "Repository security advisories: write").
     private_channel: Literal["none", "advisory"] = "none"
-    max_private_per_run: int = 5  # advisories created per review; the rest stay in the database
+    # advisories created per review; the rest stay in the database
+    max_private_per_run: int = Field(default=5, ge=0)
     # Architecture agent (ADR 0009): one extra call per PR that also sees related repo files.
     architecture_agent_enabled: bool = False
     architecture_prompt_version: str = "architecture_v1"
@@ -108,11 +119,17 @@ class Settings(BaseSettings):
     review_drafts: bool = False  # draft PRs are skipped until they are marked ready for review
     # Human confirmation (Phase 8): a review with a held finding waits for a maintainer /confirm.
     confirmation_enabled: bool = False
-    confirm_ttl_hours: float = 72.0
+    confirm_ttl_hours: float = 72.0  # positive: checked below
     confirm_severities: str = "critical"  # comma separated Severity values
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "pr-review-agent"
+
+    @field_validator("langsmith_api_key", "alert_webhook_url", mode="before")
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        """`KEY=` in a .env file is "not set", not an empty secret sent somewhere."""
+        return None if isinstance(value, str) and not value.strip() else value
 
     @property
     def price_table(self) -> PriceTable:
@@ -166,6 +183,17 @@ class Settings(BaseSettings):
         it starts, not fail every review (or worse, silently review with the wrong agents)."""
         _ = self.agent_names
         _ = self.held_severities
+        if not self.model_triage.strip():
+            raise ValueError("MODEL_TRIAGE must not be empty")
+        if not self.model_review.strip():
+            raise ValueError("MODEL_REVIEW must not be empty")
+        if len(self.github_webhook_secret.get_secret_value()) < MIN_WEBHOOK_SECRET_CHARS:
+            raise ValueError(
+                f"GITHUB_WEBHOOK_SECRET must be at least {MIN_WEBHOOK_SECRET_CHARS} characters"
+            )
+        if self.job_deadline_seconds >= self.job_lease_seconds:
+            # Past the lease, the reaper hands a live job to another worker: two reviews post.
+            raise ValueError("JOB_DEADLINE_SECONDS must stay below JOB_LEASE_SECONDS")
         versions = {"PROMPT_VERSION": self.prompt_version}
         if "quality" in self.agent_names:
             versions["QUALITY_PROMPT_VERSION"] = self.quality_prompt_version
@@ -173,20 +201,25 @@ class Settings(BaseSettings):
             versions["TRIAGE_PROMPT_VERSION"] = self.triage_prompt_version
         if self.architecture_agent_enabled:
             versions["ARCHITECTURE_PROMPT_VERSION"] = self.architecture_prompt_version
+        # The slow steps that run one after another must end before the job deadline, or the
+        # deadline kills the whole review (and every retry of it).
+        one_call = MODEL_ATTEMPTS * self.model_timeout_seconds + MODEL_BACKOFF_SECONDS
+        worst = 0.0
+        parts: list[str] = []
         if self.agent_enabled:
             versions["AGENT_PROMPT_VERSION"] = self.agent_prompt_version
-            # Snapshot, then the loop (soft limit + one forced call + one in flight), must end
-            # well before the job deadline, or the deadline kills the whole review.
-            worst = (
+            # Snapshot, then the loop: its hard stop is the soft limit + 2 model timeouts.
+            worst += (
                 self.snapshot_timeout_seconds
                 + self.agent_max_seconds
                 + 2 * self.model_timeout_seconds
             )
-            if worst >= self.job_deadline_seconds:
-                raise ValueError(
-                    "SNAPSHOT_TIMEOUT_SECONDS + AGENT_MAX_SECONDS + 2 * MODEL_TIMEOUT_SECONDS "
-                    "must stay below JOB_DEADLINE_SECONDS"
-                )
+            parts.append("SNAPSHOT_TIMEOUT_SECONDS + AGENT_MAX_SECONDS + 2 * MODEL_TIMEOUT_SECONDS")
+        if self.architecture_agent_enabled:
+            worst += one_call  # after the review: one call with its retries
+            parts.append(f"ARCHITECTURE ({MODEL_ATTEMPTS} tries of MODEL_TIMEOUT_SECONDS)")
+        if parts and worst >= self.job_deadline_seconds:
+            raise ValueError(" + ".join(parts) + " must stay below JOB_DEADLINE_SECONDS")
         for name, version in versions.items():
             if not _PROMPT_NAME.fullmatch(version) or not (_PROMPT_DIR / f"{version}.md").is_file():
                 raise ValueError(f"{name}={version!r} does not match a file in app/review/prompts")

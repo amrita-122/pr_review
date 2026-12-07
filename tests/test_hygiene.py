@@ -15,7 +15,7 @@ from app.review.schemas import Category, Finding, Severity
 
 BASE = {
     "github_app_id": "1",
-    "github_webhook_secret": "s",
+    "github_webhook_secret": "a-long-enough-secret",
     "github_private_key_base64": "x",
     "database_url": "sqlite://",
     "anthropic_api_key": "x",
