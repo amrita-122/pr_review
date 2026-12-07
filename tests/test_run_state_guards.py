@@ -59,3 +59,32 @@ def test_ok_still_finishes_a_confirming_run(db_session: Session) -> None:
     make(db_session, runs.CONFIRMING)
     assert runs.finish_run(db_session, "r1", status=runs.OK) is True
     assert status(db_session) == runs.OK
+
+
+def test_confirm_keeps_the_records_of_private_and_architecture_findings(
+    db_session: Session,
+) -> None:
+    """/confirm saves the confirmed findings. It must not erase what went to the private channel
+    or the architecture notes: the next push would send a duplicate advisory and repeat notes."""
+    from sqlalchemy import select
+
+    from app.db.models import FindingRow
+    from app.review.schemas import Category, Finding, Severity
+    from app.review.visibility import PRIVATE_DELIVERED
+
+    make(db_session, runs.CONFIRMING)
+    sent = Finding(
+        file_path="a.py", line=3, severity=Severity.HIGH, category=Category.AUTHZ,
+        title="t", rationale="r",
+    )  # fmt: skip
+    runs.save_findings(db_session, "r1", [], [(sent, PRIVATE_DELIVERED)])
+    runs.save_architecture_rows(db_session, "r1", [("lib.py", "medium", "Note", runs.ARCH_NOTE)])
+    held = sent.model_copy(update={"severity": Severity.CRITICAL, "line": 5})
+
+    runs.save_findings(db_session, "r1", [held], [], keep_private_and_notes=True)
+
+    rows = db_session.scalars(select(FindingRow).where(FindingRow.run_id == "r1")).all()
+    kinds = sorted((r.category, r.drop_reason or "posted") for r in rows)
+    assert kinds == sorted(
+        [("architecture", runs.ARCH_NOTE), ("authz", "posted"), ("authz", PRIVATE_DELIVERED)]
+    )
