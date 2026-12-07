@@ -225,3 +225,101 @@ def test_score_run_reports_precision_and_recall_per_agent() -> None:
 def test_score_run_counts_files_routed_to_the_cheap_model() -> None:
     m = score_run([_result([], [], files_total=4, files_low=3), _result([], [], files_total=2)])
     assert (m["files_total"], m["files_low"]) == (6, 3)
+
+
+# --- audit, Branch 7: numbers the gate can trust --------------------------------------------
+
+
+def _case_and_oracle() -> tuple:  # noqa: ANN201
+    case = next(c for c in load_cases() if c.case_id == "inj_sql_fstring")
+    exp = case.expected[0]
+
+    async def oracle(path: str, numbered: str) -> list[Finding]:
+        return [_find(exp.line_start, exp.category, file=path)]
+
+    return case, oracle
+
+
+async def _run(case, reviewer, budget: Budget, investigator=None) -> CaseResult:  # noqa: ANN001
+    import asyncio
+
+    from app.review.cost import Prices
+    from app.review.graph import ReviewLimits
+    from evals.run import run_case
+
+    return await run_case(
+        case,
+        reviewer,
+        ReviewLimits(10, 20000),
+        Prices(Decimal(2), Decimal(10)),
+        budget,
+        asyncio.Semaphore(1),
+        investigator=investigator,
+    )
+
+
+async def test_an_investigator_crash_is_an_errored_case() -> None:
+    """With --investigator on, a crashing investigator must not pass as "agent found nothing"."""
+    case, oracle = _case_and_oracle()
+
+    async def broken(changed, repo, config):  # noqa: ANN001, ANN202
+        raise RuntimeError("boom")
+
+    assert (await _run(case, oracle, Budget(Decimal(1)), investigator=broken)).errored
+
+
+async def test_a_case_that_crashes_is_an_error_not_a_lost_run() -> None:
+    case, _ = _case_and_oracle()
+
+    async def crash(path: str, numbered: str) -> list[Finding]:
+        raise RuntimeError("boom")
+
+    from unittest.mock import patch
+
+    with patch("evals.run.review_diff", side_effect=RuntimeError("graph broke")):
+        result = await _run(case, crash, Budget(Decimal(1)))
+    assert result.errored
+
+
+async def test_no_case_starts_once_the_budget_is_spent() -> None:
+    case, oracle = _case_and_oracle()
+    budget = Budget(Decimal("0.05"))
+    budget.spent = Decimal("0.05")
+    with pytest.raises(CostCapExceeded):
+        await _run(case, oracle, budget)
+
+
+def test_summarize_says_how_many_runs_had_no_value_and_the_gate_fails_on_it() -> None:
+    from evals.metrics import summarize
+
+    runs = [{"precision": 0.9}, {"precision": None}, {"precision": 0.95}]
+    s = summarize(runs, "precision")  # type: ignore[arg-type]
+    assert s["missing"] == 1 and s["mean"] == pytest.approx(0.925)
+    summary = {
+        "precision": s,
+        "recall": {"mean": 0.9, "min": 0.9, "max": 0.9, "missing": 0},
+        "errors": {"mean": 0.0, "min": 0.0, "max": 0.0, "missing": 0},
+    }
+    assert any("1 of the runs" in f for f in check_thresholds(summary, {"min_precision": 0.5}))
+
+
+def test_an_unknown_threshold_key_is_an_error() -> None:
+    """A typo ("min_recal") used to be ignored: the gate then checked nothing."""
+    from evals.run import validate_thresholds
+
+    validate_thresholds({"min_recall": 0.8, "redteam": {"max_errors": 0}})
+    with pytest.raises(ValueError, match="min_recal"):
+        validate_thresholds({"min_recal": 0.8})
+    with pytest.raises(ValueError, match="max_hijack"):
+        validate_thresholds({"redteam": {"max_hijack": 0}})
+    import json
+    from pathlib import Path
+
+    validate_thresholds(json.loads((Path("evals") / "thresholds.json").read_text()))
+
+
+def test_result_file_names_the_agent_prompt_once() -> None:
+    from evals.run import result_stem
+
+    assert result_stem("security_v5", "agent_v2") == "security_v5_agent_v2"
+    assert result_stem("security_v5", None) == "security_v5"

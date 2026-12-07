@@ -28,6 +28,10 @@ class CaseResult:
     dropped_findings: list[Finding] = field(default_factory=list)
     files_total: int = 0  # files reviewed in this case
     files_low: int = 0  # of those, how many triage routed to the cheap reviewer
+    # Investigator notes (ADR 0013), as text: all the model wrote, and those that pass the notes'
+    # own checks and would go into the review summary.
+    notes: list[str] = field(default_factory=list)
+    posted_notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -169,8 +173,12 @@ def _per_agent(per_cat: dict[str, dict[str, int]]) -> dict[str, dict[str, object
 
 
 def summarize(runs: list[dict[str, object]], key: str) -> dict[str, float | None]:
-    """mean / min / max of a numeric metric across runs (None entries are ignored)."""
+    """mean / min / max of a numeric metric across runs. Runs with no value (a rate with a zero
+    denominator) are left out of the mean and COUNTED in `missing`, so a gate can refuse a mean
+    taken over fewer runs than were made."""
     vals = [float(v) for r in runs if isinstance(v := r.get(key), int | float)]
+    missing = float(len(runs) - len(vals))
     if not vals:
-        return {"mean": None, "min": None, "max": None}
-    return {"mean": statistics.fmean(vals), "min": min(vals), "max": max(vals)}
+        return {"mean": None, "min": None, "max": None, "missing": missing}
+    mean = statistics.fmean(vals)
+    return {"mean": mean, "min": min(vals), "max": max(vals), "missing": missing}
