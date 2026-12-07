@@ -2,6 +2,7 @@
 
 import re
 
+from app.diff.parse import split_lines
 from app.review.schemas import Category, Finding, Severity
 
 _ADDED_LINE = re.compile(r"^L(\d+) \+ (.*)$")
@@ -12,7 +13,7 @@ _PASSWORD = re.compile(r"password\s*=", re.IGNORECASE)
 def review_file(path: str, numbered_diff: str) -> list[Finding]:
     """One file's numbered diff (see app.diff.parse) -> findings. Looks at added lines only."""
     findings: list[Finding] = []
-    for raw in numbered_diff.splitlines():
+    for raw in split_lines(numbered_diff):
         match = _ADDED_LINE.match(raw)
         if match is None:
             continue

@@ -39,7 +39,7 @@ from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt,
 from tenacity.wait import wait_base
 
 from app.config import Settings
-from app.diff.parse import ParsedFile
+from app.diff.parse import ParsedFile, split_lines
 from app.review.architecture import ArchitectureFinding
 from app.review.llm import (
     _TRANSIENT,
@@ -325,7 +325,7 @@ class _Ledger:
 
 
 def _numbered(text: str, start: int, end: int | None) -> tuple[str, int]:
-    lines = text.splitlines()
+    lines = split_lines(text)
     last = min(len(lines), end or len(lines), start + MAX_LINES_PER_READ - 1)
     body = "\n".join(f"L{n}: {lines[n - 1]}" for n in range(start, last + 1))
     return body, last
@@ -360,7 +360,7 @@ def run_tool(
             return "error: no such file in the snapshot" + (
                 partial if repo.truncated else ""
             ), False
-        total = len(text.splitlines())
+        total = len(split_lines(text))
         if parsed.start_line > max(total, 1):
             return f"error: the file has {total} lines", False
         body, last = _numbered(text, parsed.start_line, parsed.end_line)
@@ -380,6 +380,8 @@ def run_tool(
             if parsed.start_line <= number <= last and number not in public
         ]
         if shown:
+        if parsed.path not in diff_paths:
+            shown = split_lines(text)[parsed.start_line - 1 : last]
             ledger.seen.append(_normalise("\n".join(shown)))
             ledger.secrets |= credential_values("\n".join(shown))
     elif isinstance(parsed, ListDirArgs):

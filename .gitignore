@@ -1,5 +1,8 @@
 .env
+.env.*
+!.env.example
 *.pem
+.claude/settings.local.json
 __pycache__
 .venv
 docs/*

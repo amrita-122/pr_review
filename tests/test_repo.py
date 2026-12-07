@@ -114,3 +114,12 @@ def test_from_folder_stops_at_total_cap(tmp_path: Path) -> None:
     loaded = DirSnapshot.from_folder(tmp_path, SnapshotCaps(max_total_bytes=25))
     assert len(loaded) == 2
     assert loaded.truncated is True
+
+
+def test_line_numbers_count_only_newlines() -> None:
+    """A form feed or U+2028 inside a line must not shift the numbers the agent quotes."""
+    from app.diff.parse import split_lines
+
+    repo = DirSnapshot({"a.py": "x = 1\x0cy = 2\u2028z\r\nTARGET = 3\n"})
+    assert [(h.path, h.line) for h in repo.search_text("TARGET", max_hits=5)] == [("a.py", 2)]
+    assert split_lines("a\r\nb\n") == ["a", "b"] and split_lines("") == []

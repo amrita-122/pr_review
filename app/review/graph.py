@@ -30,6 +30,9 @@ logger = structlog.get_logger()
 
 MAX_CONCURRENT_FILES = 5  # parallel model calls; keeps us under provider rate limits
 AGENT_NOT_ENABLED = "category's reviewer not enabled"
+# ADR 0008: an investigator finding that repeats a finding bound for the private channel. Not
+# MERGED: the summary counts merges, and on a public PR that count would hint at the hidden one.
+MERGED_PRIVATE = "duplicate of a privately delivered finding"
 NOTE_DISTANCE = 3  # ADR 0014: a context note attaches to a finding within this many lines
 
 ContextItem = tuple[str, int, str]  # (file, new-file line, note): plain data, safe to checkpoint
@@ -283,6 +286,7 @@ def attach_context_notes(
 
 def _add_investigator(
     base: list[Finding],
+    hidden: list[Finding],
     extra: list[Finding],
     reviewed: Mapping[str, ParsedFile],
     known: tuple[KnownFinding, ...],
@@ -292,7 +296,8 @@ def _add_investigator(
 ) -> tuple[list[Finding], list[Finding], list[Dropped]]:
     """The investigator's line findings, checked exactly like the others, AFTER the per-file ones:
     a duplicate of a per-file finding is dropped (never merged over it), and they only fill comment
-    slots that are left. -> (kept, private, dropped)."""
+    slots that are left. `base` = per-file findings that may go on the PR, `hidden` = those bound
+    for the private channel (public repo). -> (kept, private, dropped)."""
     allowed: list[Finding] = []
     dropped: list[Dropped] = []
     for finding in extra:
@@ -317,6 +322,8 @@ def _add_investigator(
     for finding in kept:
         if any(_same_problem(finding, other) for other in base):
             dropped.append((finding, MERGED))
+        elif any(_same_problem(finding, other) for other in hidden):
+            dropped.append((finding, MERGED_PRIVATE))
         else:
             fresh.append(finding)
     fresh, private = divert(fresh, public)
@@ -339,8 +346,8 @@ def _validate(
         dropped = dropped + repeats
         # Public repo: high/critical security findings leave the PR pipeline here, so they cannot
         # use a comment slot, trigger a /confirm hold or reach any PR text (ADR 0008).
-        everything = list(kept)  # before diversion: a private finding is still "already reported"
         kept, private = divert(kept, public)
+        visible = list(kept)  # before the cap: a capped finding still counts as "already reported"
         kept, merged = aggregate(kept, limits.max_comments)
         # ADR 0014: notes join per-file findings that survived every check, after diversion, so a
         # note travels with its finding (to the PR, to a /confirm hold, or to the private channel).
@@ -353,7 +360,8 @@ def _validate(
             kept, on_pr = attach_context_notes(kept, context)
         private, off_pr = attach_context_notes(private, context)
         extra, extra_private, extra_dropped = _add_investigator(
-            everything,
+            visible,
+            private,
             state["agent_findings"],
             state["to_review"],
             known,
@@ -542,14 +550,16 @@ async def review_diff(
             raise ValueError("thread_id is required with a checkpointer")
         config["configurable"] = {"thread_id": thread_id}
         existing = await app.aget_state(config)
-        if existing.next:  # already paused: a job retry. Do not start again.
+        if _paused_at_gate(existing):  # a job retry of a held review: do not start again
             return _to_outcome(
                 existing.values,
                 _held_count(existing.values["validated"], hold_severities),
                 hold_severities,
             )
         if existing.values:
-            # Finished earlier (stale). Without this the findings reducer appends duplicates.
+            # Finished earlier (stale), or died part-way (worker killed, deadline): start over.
+            # Without this the findings reducer appends duplicates, and a half-written state
+            # would be reported as a clean review.
             await checkpointer.adelete_thread(thread_id)
 
     final = await app.ainvoke(initial, config=config)
@@ -560,6 +570,12 @@ async def review_diff(
                 snap.values, _held_count(snap.values["validated"], hold_severities), hold_severities
             )
     return _to_outcome(final, 0)
+
+
+def _paused_at_gate(snapshot: Any) -> bool:
+    """Stopped by the gate's interrupt, waiting for /confirm. `snapshot.next` alone is not enough:
+    a run that died part-way also has a next step, but no interrupt."""
+    return any(task.interrupts for task in snapshot.tasks)
 
 
 async def resume_review(
@@ -581,6 +597,10 @@ async def resume_review(
     )
     config: dict[str, Any] = {"configurable": {"thread_id": thread_id}}
     snapshot = await app.aget_state(config)
+    if snapshot.next and not _paused_at_gate(snapshot):
+        # Died before the gate: never run the rest of the review from here (this graph was built
+        # without the repo's visibility or known findings, so it must not validate anything).
+        raise ValueError("review did not reach the gate")
     if not snapshot.next:
         if not snapshot.values:
             raise ValueError("no paused review for this thread")  # deleted or never held

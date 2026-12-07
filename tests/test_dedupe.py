@@ -1,6 +1,5 @@
 """10.15: a finding already commented on an earlier push is not posted again."""
 
-import httpx
 import pytest
 import respx
 from sqlalchemy import select
@@ -8,7 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.db import runs
 from app.db.models import FindingRow
-from app.review.dedupe import ALREADY_POSTED, LINE_TOLERANCE, KnownFinding, drop_repeats, is_repeat
+from app.review.dedupe import (
+    ALREADY_POSTED,
+    ALREADY_PRIVATE,
+    LINE_TOLERANCE,
+    KnownFinding,
+    drop_repeats,
+    is_repeat,
+)
 from app.review.render import render_summary
 from app.review.schemas import Category, Finding, Severity
 from tests.helpers import Pipeline
@@ -51,6 +57,14 @@ def test_drop_repeats_splits_new_from_repeated_with_a_reason() -> None:
     assert drop_repeats([new], []) == ([new], [])
 
 
+def test_a_repeat_of_a_private_finding_gets_its_own_reason() -> None:
+    private = [KnownFinding(file="a.py", category="injection", line=10, private=True)]
+    repeated = finding(line=11)
+    assert drop_repeats([repeated], private) == ([], [(repeated, ALREADY_PRIVATE)])
+    both = [*private, *KNOWN]  # also visible: the visible one wins, it is the one counted
+    assert drop_repeats([repeated], both) == ([], [(repeated, ALREADY_POSTED)])
+
+
 def test_summary_never_calls_a_pr_with_open_findings_clean() -> None:
     text = render_summary(2, [], [], repeated=2)
     assert "No findings." not in text and "No new findings." in text
@@ -77,7 +91,7 @@ async def test_a_second_push_does_not_comment_on_the_same_bug_again(
     await drain()
     assert [c["path"] for c in gh.sent_review(0)["comments"]] == ["app/db.py"]
 
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": second.head_sha}}))
+    gh.head_at(second.head_sha)
     enqueue(second)  # same bug, still there
     await drain()
 
@@ -111,7 +125,7 @@ async def test_a_new_bug_on_the_second_push_is_still_commented(
         return [*old, todo]
 
     monkeypatch.setattr(handlers, "build_reviewers", lambda: old_and_new)
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": second.head_sha}}))
+    gh.head_at(second.head_sha)
     enqueue(second)
     await drain()
 
@@ -131,7 +145,7 @@ async def test_findings_of_a_review_that_never_went_out_are_not_treated_as_known
     await drain()
     assert gh.reviews.call_count == 0 and run_of(db_session, "a" * 40).status == runs.SUPERSEDED
 
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": second.head_sha}}))
+    gh.head_at(second.head_sha)
     enqueue(second)
     await drain()
     assert [c["path"] for c in gh.sent_review(0)["comments"]] == ["app/db.py"]

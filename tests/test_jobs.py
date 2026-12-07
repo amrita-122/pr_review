@@ -19,7 +19,7 @@ from app.jobs import handlers, worker
 from app.jobs.errors import JobFailure, classify
 from app.jobs.handlers import FAILURE_COMMENT, review_marker
 from app.review.schemas import Finding
-from tests.helpers import FILES, Pipeline
+from tests.helpers import BOT_USER, FILES, Pipeline
 from tests.test_webhook_signatures import FIXTURE_PATH
 
 Enqueue = Callable[[PullRequestEvent], None]
@@ -188,7 +188,9 @@ async def test_review_that_appeared_after_a_422_is_not_posted_twice(
             return httpx.Response(200, json=[])
         run = run_of(db_session)
         body = f"x\n\n{review_marker(run.id)}"
-        return httpx.Response(200, json=[{"commit_id": event.head_sha, "body": body}])
+        return httpx.Response(
+            200, json=[{"user": BOT_USER, "commit_id": event.head_sha, "body": body}]
+        )
 
     gh.reviews_list.mock(side_effect=reviews_list)
     gh.reviews.mock(return_value=httpx.Response(422, json={}))
@@ -463,8 +465,16 @@ async def test_review_already_on_github_is_detected_by_its_marker(
         return_value=httpx.Response(
             200,
             json=[
-                {"commit_id": event.head_sha, "body": "someone else's review"},
-                {"commit_id": event.head_sha, "body": f"Reviewed.\n\n{review_marker(run_id)}"},
+                {
+                    "commit_id": event.head_sha,
+                    "body": "someone else's review",
+                    "user": {"login": "alice"},
+                },
+                {
+                    "user": BOT_USER,
+                    "commit_id": event.head_sha,
+                    "body": f"Reviewed.\n\n{review_marker(run_id)}",
+                },
             ],
         )
     )
@@ -475,6 +485,28 @@ async def test_review_already_on_github_is_detected_by_its_marker(
 
 
 @respx.mock
+async def test_our_marker_in_someone_elses_review_does_not_count(
+    db_session: Session, enqueue: Enqueue, drain: Drain
+) -> None:
+    """The marker is readable in our earlier review's raw body. A PR author who copies it into a
+    review of their own must not make us skip posting (that would hide the findings)."""
+    event = make_event()
+    gh = Pipeline(event)
+    enqueue(event)
+    run_id = run_of(db_session).id
+    impostor = {"login": "mallory", "type": "User"}
+    gh.reviews_list.mock(
+        return_value=httpx.Response(
+            200,
+            json=[{"user": impostor, "commit_id": event.head_sha, "body": review_marker(run_id)}],
+        )
+    )
+    await drain()
+    assert gh.reviews.call_count == 1
+    assert run_of(db_session).posted_at is not None
+
+
+@respx.mock
 async def test_a_different_runs_marker_does_not_block_this_review(
     enqueue: Enqueue, drain: Drain
 ) -> None:
@@ -482,7 +514,10 @@ async def test_a_different_runs_marker_does_not_block_this_review(
     gh = Pipeline(event)
     gh.reviews_list.mock(
         return_value=httpx.Response(
-            200, json=[{"commit_id": event.head_sha, "body": review_marker("other-run")}]
+            200,
+            json=[
+                {"user": BOT_USER, "commit_id": event.head_sha, "body": review_marker("other-run")}
+            ],
         )
     )
     enqueue(event)
@@ -706,7 +741,14 @@ async def test_worker_killed_after_github_accepted_the_review_does_not_double_po
     # GitHub has the review (with our marker) but the worker died before writing posted_at.
     gh.reviews_list.mock(
         return_value=httpx.Response(
-            200, json=[{"commit_id": event.head_sha, "body": f"x {review_marker(run_id)}"}]
+            200,
+            json=[
+                {
+                    "user": BOT_USER,
+                    "commit_id": event.head_sha,
+                    "body": f"x {review_marker(run_id)}",
+                }
+            ],
         )
     )
     await drain()
@@ -740,3 +782,24 @@ async def test_job_logs_start_and_the_job_id_reaches_the_review_code(
     assert seen and all(c["job_id"] == job.id and c["run_id"] for c in seen)
     # Nothing leaks into the idle loop (worker_started / worker_stopped lines).
     assert structlog.contextvars.get_contextvars() == {}
+
+
+@respx.mock
+async def test_repo_made_public_during_the_review_never_gets_the_private_findings(
+    db_session: Session, enqueue: Enqueue, drain: Drain
+) -> None:
+    """ADR 0008: queued while private, public by the time we post. The high secrets finding
+    must not reach the PR; the retry reviews it as a public repository."""
+    event = make_event()
+    assert event.repo_private is True
+    gh = Pipeline(event)
+    gh.repo_private = False
+    gh.head_at(event.head_sha)
+    enqueue(event)
+    await drain()
+
+    run = run_of(db_session)
+    assert run.repo_private is False
+    text = " ".join(c.request.content.decode() for c in gh.reviews.calls).lower()
+    assert "password" not in text
+    assert gh.reviews.call_count <= 1

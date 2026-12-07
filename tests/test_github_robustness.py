@@ -10,6 +10,7 @@ import respx
 from app.config import get_settings
 from app.github import http
 from app.github.client import list_pr_files, review_exists
+from tests.helpers import BOT_LOGIN, BOT_USER
 from tests.test_webhook_signatures import client, post_signed
 
 
@@ -96,12 +97,12 @@ async def test_review_exists_finds_ours_on_the_last_page_of_a_long_review_list()
     respx.get(last).mock(
         return_value=httpx.Response(
             200,
-            json=[{"commit_id": "abc", "body": f"hi {MARK}"}],
+            json=[{"user": BOT_USER, "commit_id": "abc", "body": f"hi {MARK}"}],
             headers={"Link": f'<{prev}>; rel="prev"'},
         )
     )
     # page 8 and page 2 are never needed: our review is on the newest page
-    assert await review_exists("tok", "o", "r", 3, "abc", MARK) is True
+    assert await review_exists("tok", "o", "r", 3, "abc", MARK, author=BOT_LOGIN) is True
 
 
 @respx.mock
@@ -116,8 +117,12 @@ async def test_review_exists_walks_backwards_when_ours_is_not_on_the_very_last_p
     respx.get(last).mock(
         return_value=httpx.Response(200, json=[], headers={"Link": f'<{mid}>; rel="prev"'})
     )
-    respx.get(mid).mock(return_value=httpx.Response(200, json=[{"commit_id": "abc", "body": MARK}]))
-    assert await review_exists("tok", "o", "r", 3, "abc", MARK) is True
+    respx.get(mid).mock(
+        return_value=httpx.Response(
+            200, json=[{"user": BOT_USER, "commit_id": "abc", "body": MARK}]
+        )
+    )
+    assert await review_exists("tok", "o", "r", 3, "abc", MARK, author=BOT_LOGIN) is True
 
 
 # --- 401 -> the cached installation token is dropped ---------------------------------------

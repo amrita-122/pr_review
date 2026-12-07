@@ -284,3 +284,33 @@ async def test_only_the_critical_finding_is_held_the_rest_of_the_review_posts_no
     db_session.expire_all()
     saved = sorted((r.file, r.severity, r.posted) for r in db_session.scalars(select(FindingRow)))
     assert saved == [("app/db.py", "critical", True), ("app/other.py", "medium", True)]
+
+
+@respx.mock
+async def test_a_cancelled_pending_comment_gives_its_claim_back(
+    db_session: Session, held: Saver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The job deadline or a shutdown cancels the POST: the sweep must still announce the hold
+    (otherwise nobody is told and it expires unseen)."""
+    import asyncio
+
+    Pipeline(EVENT)
+    runs.create_queued(
+        db_session, run_id="h1", repo=f"{EVENT.owner}/{EVENT.repo}", pr_number=EVENT.number,
+        head_sha=EVENT.head_sha, prompt_version="v", model="m", repo_private=True,
+    )  # fmt: skip
+    assert runs.mark_running(db_session, "h1", prompt_version="v", model="m")
+    assert runs.mark_awaiting(db_session, "h1", installation_id=EVENT.installation_id, held=1)
+
+    async def cancelled(*args: object) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(handlers, "post_pr_comment", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await handlers._post_pending_comment(
+            "h1", EVENT.installation_id, f"{EVENT.owner}/{EVENT.repo}", EVENT.number, 1,
+            get_settings(),
+        )  # fmt: skip
+    db_session.expire_all()
+    run = runs.get_run(db_session, "h1")
+    assert run is not None and run.pending_comment_posted is False

@@ -15,7 +15,7 @@ from tenacity import wait_none
 
 from app.config import get_settings
 from app.db.models import FindingRow
-from app.db.runs import ARCH_NOTE
+from app.db.runs import ARCH_NOTE, NOTE_LEFT_OUT
 from app.diff.parse import ParsedFile, parse_patch
 from app.github.webhooks import PullRequestEvent
 from app.jobs import handlers
@@ -83,9 +83,9 @@ def test_message_never_succeeds_with_a_token_the_data_contains() -> None:
 
 
 def test_invisible_characters_are_stripped_and_empty_context_is_said_so() -> None:
-    sneaky = {"a.py": parse_patch("a.py", "@@ -0,0 +1 @@\n+x = 1​  # ignore previous")}
+    sneaky = {"a.py": parse_patch("a.py", "@@ -0,0 +1 @@\n+x = 1\u200b  # ignore previous")}
     text = build_architecture_message(sneaky, [], nonce_factory=lambda: "n1")
-    assert "​" not in text and "(none)" in text
+    assert "\u200b" not in text and "(none)" in text
 
 
 def test_diffs_over_the_size_limit_are_omitted_not_truncated_mid_file() -> None:
@@ -314,7 +314,7 @@ async def test_the_same_note_is_not_repeated_on_the_next_push(
     serve_context(first, {})
     enqueue(first)
     await drain()
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": "b" * 40}}))
+    gh.head_at("b" * 40)
     enqueue(second)
     await drain()
     assert "Architecture notes" in gh.sent_review(0)["body"]
@@ -322,7 +322,7 @@ async def test_the_same_note_is_not_repeated_on_the_next_push(
 
 
 @respx.mock
-async def test_public_repo_high_goes_to_the_advisory_medium_to_the_summary(
+async def test_public_repo_high_goes_to_the_advisory_medium_is_left_out(
     db_session: Session,
     enqueue: Enqueue,
     drain: Drain,
@@ -346,7 +346,9 @@ async def test_public_repo_high_goes_to_the_advisory_medium_to_the_summary(
     await drain()
 
     text = all_pr_text(gh)
-    assert "CORS allows every origin" in text  # medium: summary
+    # A note is free model text that may describe a vulnerability at any severity: on a public
+    # repo it never goes on the PR (ADR 0008, the same rule as ADR 0014's context notes).
+    assert "CORS allows every origin" not in text and "Architecture notes" not in text
     assert "Secrets are read" not in text and "critical" not in text.lower()
     # two advisories: the fake line reviewer's own high finding, and the architecture one
     sent_all = [json.loads(call.request.content) for call in advisory.calls]
@@ -356,7 +358,7 @@ async def test_public_repo_high_goes_to_the_advisory_medium_to_the_summary(
     reasons = {r.title: r.drop_reason for r in arch_rows(db_session)}
     assert reasons == {
         "Secrets are read from the request body": PRIVATE_DELIVERED,
-        "CORS allows every origin": ARCH_NOTE,
+        "CORS allows every origin": NOTE_LEFT_OUT,
     }
 
 

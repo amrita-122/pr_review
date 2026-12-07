@@ -163,7 +163,7 @@ async def test_text_claiming_low_risk_cannot_downgrade_a_rule_matched_file() -> 
 
 async def test_hidden_characters_cannot_hide_a_dangerous_pattern_from_the_rules() -> None:
     triager, _ = _triager({"": TriageResult(risk="low")})
-    sneaky = "res = ev​al(data)"  # zero-width space inside the name
+    sneaky = "res = ev\u200bal(data)"  # zero-width space inside the name
     assert await triager(_files(**{"app/utils/x.py": sneaky})) == {"app/utils/x.py": "high"}
 
 
@@ -317,3 +317,13 @@ def test_settings_price_table_prices_the_haiku_triage_model_separately() -> None
     assert s.price_table.for_model(s.model_triage).input_per_mtok == Decimal("0.10")
     assert s.price_table.for_model(s.model_review).input_per_mtok == s.price_input_per_mtok
     assert s.price_table.for_model("some-unknown-model") == s.price_table.default
+
+
+def test_a_long_padded_line_is_scanned_in_linear_time() -> None:
+    """The SQL rule used ".+": 20,000 "select " on one line took about 12 seconds."""
+    import time
+
+    start = time.perf_counter()
+    assert rule_risk("x.txt", "L1 + " + "select " * 20_000) == "low"
+    assert time.perf_counter() - start < 1.0
+    assert rule_risk("x.py", "L1 + q = 'SELECT name FROM users WHERE id=' + uid") == "high"

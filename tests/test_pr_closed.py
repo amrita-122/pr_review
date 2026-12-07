@@ -59,13 +59,13 @@ def count(db: Session, model: type) -> int:
     return db.scalar(select(func.count()).select_from(model)) or 0
 
 
-def test_closing_expires_a_held_run_quietly_and_queues_its_checkpoint_for_deletion(
+def test_closing_ends_a_held_run_quietly_and_queues_its_checkpoint_for_deletion(
     db_session: Session,
 ) -> None:
     make_run(db_session, "a1", held=True, stamp="2026-11-10T10:00:00Z")
     resp = post_signed(closed_body())
     assert (resp.status_code, resp.json()) == (202, {"status": "closed"})
-    assert status_of(db_session, "a1") == runs.EXPIRED
+    assert status_of(db_session, "a1") == runs.CLOSED
     run = runs.get_run(db_session, "a1")
     assert run is not None
     assert run.expired_comment_posted is True  # nothing will ever be posted to the dead PR
@@ -76,7 +76,7 @@ def test_closing_expires_a_held_run_quietly_and_queues_its_checkpoint_for_deleti
 def test_merged_pr_is_handled_like_a_closed_one(db_session: Session) -> None:
     make_run(db_session, "a1", held=True, stamp="2026-11-10T10:00:00Z")
     post_signed(closed_body(merged=True))
-    assert status_of(db_session, "a1") == runs.EXPIRED
+    assert status_of(db_session, "a1") == runs.CLOSED
 
 
 def test_confirm_on_a_closed_pr_queues_nothing(db_session: Session) -> None:
@@ -152,3 +152,37 @@ async def test_failed_checkpoint_deletion_is_retried_on_the_next_sweep(
     good = RecordingSaver()
     assert await purge_closed_checkpoints(get_settings(), saver_factory(good)) == 1
     assert good.deleted == ["a1"]
+
+
+def reopened_body(head_sha: str, updated_at: str) -> bytes:
+    raw = json.loads(json.dumps(RAW))
+    raw["action"] = "reopened"
+    raw["pull_request"]["head"]["sha"] = head_sha
+    raw["pull_request"]["updated_at"] = updated_at
+    return json.dumps(raw).encode()
+
+
+def test_reopening_after_a_close_reviews_the_held_commit_again(db_session: Session) -> None:
+    """Close + reopen must not be a way to make a held (critical) finding disappear."""
+    make_run(db_session, "a1", held=True, stamp="2026-11-10T10:00:00Z")
+    run = runs.get_run(db_session, "a1")
+    assert run is not None
+    runs.claim_pending_comment(db_session, "a1")  # the 'pending' comment went out before the close
+    post_signed(closed_body(updated_at="2026-11-10T10:01:00Z"))
+    assert status_of(db_session, "a1") == runs.CLOSED
+
+    resp = post_signed(reopened_body("a" * 40, "2026-11-10T10:02:00Z"))
+    assert resp.status_code == 202
+    assert status_of(db_session, "a1") == runs.QUEUED and count(db_session, Job) == 1
+    run = runs.get_run(db_session, "a1")
+    assert run is not None
+    # Ready to be held and announced again, and its checkpoint must not be purged mid-review.
+    assert run.pending_comment_posted is False and run.purge_checkpoint is False
+    assert run.awaiting_since is None and run.expired_comment_posted is False
+
+
+def test_review_command_can_bring_back_a_closed_hold(db_session: Session) -> None:
+    make_run(db_session, "a1", held=True, stamp="2026-11-10T10:00:00Z")
+    post_signed(closed_body(updated_at="2026-11-10T10:01:00Z"))
+    assert runs.requeue(db_session, "a1") is True
+    assert status_of(db_session, "a1") == runs.QUEUED

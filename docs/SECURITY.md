@@ -283,7 +283,7 @@ Still open:
 2. **The output check is pattern-based.** It drops known key formats, any credential VALUE seen in a non-diff file,
    and copies of 120+ characters. A model that paraphrases, splits or encodes a value (spelling it out, base64), or
    leaks short sensitive text that is not a credential (an internal hostname without a domain, a customer name),
-   gets past it. On a public repo, medium and low notes are public text.
+   gets past it. Notes (investigator, architecture, context) never go on a public PR at any severity.
 3. **Tools can be steered.** Injected text can make the agent read files it asks for (the red-team set counts this
    as `steered`). Reading is harmless by itself; the risk is what it then writes, which is item 2.
 4. **One context sees the whole PR.** The per-file isolation (Phase 5) does not hold inside the investigator: text
@@ -303,4 +303,10 @@ Still open:
    run, so a run in flight can overshoot it.
 10. **Agent findings are stored like other findings.** With `/confirm` on, the graph checkpoint holds the
     investigator's findings and notes (model text that passed the output check), never the repository text it read.
+11. **A non-security category can still describe a vulnerability on a public PR.** ADR 0008 diverts by
+    category and severity: only high and critical SECURITY categories leave the PR. A finding the model files as
+    `bug` or `performance` (or rates medium) is posted publicly even if its text explains an exploit. Counts never
+    leak a private finding: a later repeat of one, or an investigator duplicate of one, is dropped with its own
+    reason (`already delivered privately on an earlier push`, `duplicate of a privately delivered finding`) and is
+    not counted in "still open" or "merged". Accepted; the prompts' category definitions (agent_v2) narrow it.
 
