@@ -120,6 +120,13 @@ class Comment(BaseModel):
     id: int
     body: str
     user: CommentUser
+    # Set by GitHub from the commenter's relation to the repo, not by the commenter. A hint only:
+    # the worker still asks GitHub for the real permission before acting.
+    author_association: str | None = None
+
+    @property
+    def maybe_maintainer(self) -> bool:
+        return self.author_association in ("OWNER", "MEMBER", "COLLABORATOR")
 
 
 class IssueRef(BaseModel):
@@ -184,10 +191,7 @@ class IssueCommentEvent(BaseModel):
         return self.is_command_request and self.command == "confirm"
 
 
-class ReviewComment(BaseModel):
-    id: int
-    body: str
-    user: CommentUser
+class ReviewComment(Comment):
     in_reply_to_id: int | None = None  # set when the comment is a reply in a review thread
 
 
