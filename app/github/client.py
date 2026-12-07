@@ -293,6 +293,21 @@ async def resolve_review_thread(
     return False
 
 
+async def get_pr_head(token: str, owner: str, repo: str, number: int) -> tuple[str, bool | None]:
+    """(the PR's CURRENT head commit, whether its repository is private NOW). Read right before
+    posting: a newer push makes the review stale, and a repository made public since the review
+    started changes what may be posted (ADR 0008). None = GitHub did not say (treat as public)."""
+    async with github_client() as client:
+        response = await get_with_retry(
+            client, f"/repos/{owner}/{repo}/pulls/{number}", headers=_headers(token)
+        )
+    data = response.json()
+    base = data.get("base")
+    base_repo = base.get("repo") if isinstance(base, dict) else None
+    private = base_repo.get("private") if isinstance(base_repo, dict) else None
+    return str(data["head"]["sha"]), private if isinstance(private, bool) else None
+
+
 async def get_pr_head_sha(token: str, owner: str, repo: str, number: int) -> str:
     """The PR's CURRENT head commit. Used right before posting to detect a newer push."""
     async with github_client() as client:

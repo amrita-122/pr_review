@@ -68,7 +68,7 @@ def reviewer_state(monkeypatch: pytest.MonkeyPatch) -> dict:
 
 
 def sha_head(gh: Pipeline, event) -> None:  # noqa: ANN001
-    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": event.head_sha}}))
+    gh.head_at(event.head_sha)
 
 
 async def first_push(gh: Pipeline, enqueue: Enqueue, drain: Drain) -> None:

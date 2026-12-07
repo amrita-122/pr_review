@@ -7,6 +7,7 @@ not post a second review (see _post_once), and it will not post for a superseded
 
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -33,7 +34,7 @@ from app.github.client import (
     changed_files_between,
     create_check_run,
     get_collaborator_permission,
-    get_pr_head_sha,
+    get_pr_head,
     get_pr_refs,
     list_pr_files,
     post_pr_comment,
@@ -45,7 +46,7 @@ from app.github.client import (
 from app.github.context import fetch_context_files
 from app.github.repo_config import IGNORED_REASON, RepoConfig, fetch_repo_config
 from app.github.snapshot import TarballCaps, fetch_snapshot
-from app.jobs.errors import MODEL, JobFailure, classify
+from app.jobs.errors import GITHUB, MODEL, JobFailure, classify
 from app.jobs.payload import ConfirmJobPayload, ReviewJobPayload
 from app.jobs.queue import enqueue_rerun
 from app.review.agent import Investigator
@@ -75,7 +76,12 @@ from app.review.repo import DirSnapshot, SnapshotCaps
 from app.review.schemas import Finding, Severity
 from app.review.triage import Triager
 from app.review.validate import Dropped
-from app.review.visibility import PRIVATE_DELIVERED, PRIVATE_FAILED, PRIVATE_SEVERITIES
+from app.review.visibility import (
+    PRIVATE_DELIVERED,
+    PRIVATE_FAILED,
+    PRIVATE_SEVERITIES,
+    divert,
+)
 
 logger = structlog.get_logger()
 
@@ -340,6 +346,9 @@ async def _run(
     run_id = payload.run_id
     # A retry of a job whose review already paused (or finished) must not start the review again.
     current = _critical(lambda s: runs.get_run(s, run_id))
+    if current is not None and current.repo_private != payload.repo_private:
+        # An earlier attempt learnt the repository's visibility changed (ADR 0008): use that.
+        payload = payload.model_copy(update={"repo_private": current.repo_private})
     if current is not None and current.status == runs.AWAITING_CONFIRMATION:
         return await _announce_pending(payload, 0, settings)
     if current is not None and current.status in (
@@ -540,11 +549,18 @@ async def _post_once(
     run_id = payload.run_id
     # Authoritative staleness check: ask GitHub for the PR's CURRENT head right before posting.
     # (The database flag can lag behind by a few seconds; this closes that race.)
-    current = await get_pr_head_sha(token, payload.owner, payload.repo, payload.number)
+    current, private_now = await get_pr_head(token, payload.owner, payload.repo, payload.number)
     if current != payload.head_sha or _critical(lambda s: runs.is_superseded(s, run_id)):
         _critical(lambda s: runs.mark_superseded(s, run_id))
         logger.info("run_superseded_before_post")
         return "superseded"
+    if payload.repo_private is True and private_now is not True:
+        # ADR 0008: the repository was made public after this review was decided as private, so
+        # what it would post was never checked for a public page. Record it and let the retry
+        # redo the diversion with the repository treated as public. Nothing is posted now.
+        _critical(lambda s: runs.set_repo_private(s, run_id, private_now))
+        logger.warning("repo_visibility_changed_before_post")
+        raise JobFailure(GITHUB, True, "repository visibility changed")
 
     run = _critical(lambda s: runs.get_run(s, run_id))
     marker = review_marker(run_id, held=held)
@@ -777,6 +793,7 @@ async def _confirm(payload: ConfirmJobPayload) -> str:
         repo=payload.repo,
         number=payload.number,
         head_sha=run.head_sha,
+        repo_private=run.repo_private,
     )
 
     public = run.repo_private is not True  # unknown is public: the safe side
@@ -805,6 +822,14 @@ async def _confirm(payload: ConfirmJobPayload) -> str:
             saver,
             approved=True,
         )
+        private_rows: list[Dropped] = []
+        if public:
+            # The findings were diverted when the review ran, maybe while the repository was still
+            # private (a hold lasts up to days). Divert again for a public page (ADR 0008).
+            kept, newly_private = divert(outcome.findings, public=True)
+            if newly_private:
+                outcome = replace(outcome, findings=kept, private=newly_private)
+                private_rows = await _deliver_private(review, token, outcome, settings)
 
         # The held findings are only now final: record them (posted or not is set when posted).
         # After a first review (10.8) only the held severities are replaced: the others keep
@@ -816,7 +841,7 @@ async def _confirm(payload: ConfirmJobPayload) -> str:
                 s,
                 run_id,
                 [f for f in outcome.findings if not follow_up or f.severity.value in held_names],
-                [] if follow_up else outcome.dropped,
+                ([] if follow_up else outcome.dropped) + private_rows,
                 replace_severities=held_names if follow_up else None,
             ),
         )
