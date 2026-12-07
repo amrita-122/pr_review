@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -16,6 +17,17 @@ logger = structlog.get_logger()
 
 
 IN_FLIGHT_OR_DONE = (*runs.IN_FLIGHT, runs.OK, runs.EXPIRED)
+
+
+def has_live_job(session: Session, run_id: str) -> bool:
+    """Is a review job for this run already queued or running? A second one would review (and
+    pay for) the same commit twice; the live one picks the re-queued run up instead."""
+    query = select(Job.id).where(
+        Job.kind == REVIEW_PR,
+        Job.status.in_(("queued", "running")),
+        Job.payload["run_id"].as_string() == run_id,
+    )
+    return session.scalars(query.limit(1)).first() is not None
 
 
 def _rate_limited(session: Session, event: PullRequestEvent, settings: Settings) -> bool:
@@ -91,6 +103,9 @@ def enqueue_review(session: Session, event: PullRequestEvent, settings: Settings
         existing.head_updated_at = stamp
         existing.repo_private = event.repo_private
 
+    if has_live_job(session, run_id):
+        logger.info("job_already_live", run_id=run_id)
+        return True
     payload = ReviewJobPayload.from_event(event, run_id)
     session.add(
         Job(kind=REVIEW_PR, payload=payload.model_dump(), max_attempts=settings.job_max_attempts)
@@ -130,6 +145,10 @@ def enqueue_rerun(
     its review job. False (nothing queued) when the run is not in such a state any more."""
     if not runs.requeue(session, run.id):
         return False
+    if has_live_job(session, run.id):
+        session.commit()
+        logger.info("job_already_live", run_id=run.id)
+        return True
     job = ReviewJobPayload(
         run_id=run.id,
         installation_id=payload.installation_id,
