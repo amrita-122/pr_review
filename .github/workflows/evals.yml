@@ -6,6 +6,11 @@ on:
   pull_request:
     paths:
       - "app/review/**"
+      - "app/diff/**"  # the numbered diff the model sees
+      - "app/config.py"  # defaults: models, prompt versions, limits
+      - "app/github/snapshot.py"  # the investigator's view of the repository
+      - "pyproject.toml"
+      - "uv.lock"  # e.g. a langchain-anthropic bump
       - "evals/**"
       - "!evals/holdout/**"  # the held-out set is run by hand, never gated in CI
       - "!evals/agent/holdout/**"  # same for the investigator's held-out set
