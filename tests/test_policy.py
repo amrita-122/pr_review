@@ -189,3 +189,30 @@ def test_unsafe_replacement_is_dropped(code: str, reason: str) -> None:
 
 def test_decorator_and_html_in_replacement_are_fine() -> None:
     assert policy_violation(_with_code("@login_required\ndef view(): ...")) is None
+
+
+# --- truncation never creates text the policy did not check ---------------------------------------
+
+
+def test_a_shortened_title_is_checked_as_it_will_be_posted() -> None:
+    """Cutting a long title can split a code span; the half left over must be checked as prose."""
+    from app.review.schemas import ReviewResult
+
+    title = "x" * 192 + " `@admin`"
+    item = {"file_path": "a.py", "line": 2, "severity": "high", "category": "injection"}
+    (short,) = ReviewResult.model_validate(
+        {"findings": [{**item, "title": title, "rationale": "r"}]}
+    ).findings
+    assert short.title.endswith("`@ad...")
+    assert policy_violation(short) == "output policy: mention"
+
+
+def test_the_fallback_summary_drops_whole_entries_never_cuts_one() -> None:
+    from app.review.render import MAX_REVIEW_BODY_CHARS, render_fallback_summary
+
+    body = "**[LOW] t**\n\nuse `" + "y" * 900 + " @login_required` here"
+    comments = [("a.py", n, body) for n in range(1, 200)]
+    text = render_fallback_summary("Reviewed 1 file(s).", comments)
+    assert len(text) <= MAX_REVIEW_BODY_CHARS
+    assert text.count("@login_required` here") == text.count("**`a.py` line")
+    assert text.endswith("more finding(s) did not fit in this review.")
