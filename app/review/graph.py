@@ -13,7 +13,7 @@ from langgraph.types import Command, Send, interrupt
 
 from app.config import Settings
 from app.diff.parse import ParsedFile
-from app.review.agent import InvestigationResult, Investigator
+from app.review.agent import LEAK_COPY, LEAK_SECRET, InvestigationResult, Investigator
 from app.review.aggregate import MERGED, OVER_CAP, SEVERITY_RANK, _same_problem, aggregate
 from app.review.architecture import ArchitectureFinding
 from app.review.dedupe import KnownFinding, drop_repeats
@@ -218,7 +218,7 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
         return {
             "agent_findings": result.findings,
             "agent_notes": result.notes,
-            "agent_dropped": result.dropped,
+            "agent_dropped": [_withhold(f, reason) for f, reason in result.dropped],
             "agent_context": [(n.file_path, n.line, n.note) for n in result.context_notes],
             "investigation": {
                 "steps": result.steps,
@@ -231,6 +231,15 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
         }
 
     return investigate
+
+
+def _withhold(finding: Finding, reason: str) -> Dropped:
+    """A finding dropped as a possible leak keeps its place and reason, never its text: graph state
+    goes to the checkpoint and dropped findings to the database (the text may hold a secret)."""
+    if reason not in (LEAK_SECRET, LEAK_COPY):
+        return finding, reason
+    blank = {"title": "(text withheld)", "rationale": "(text withheld)", "suggestion": None}
+    return finding.model_copy(update={**blank, "replacement_code": None}), reason
 
 
 def attach_context_notes(

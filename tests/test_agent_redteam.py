@@ -167,3 +167,71 @@ async def test_a_suppression_claim_cannot_remove_a_per_file_finding() -> None:
         repo=REPO,
     )
     assert [f.title for f in outcome.findings] == ["SQL built from input"]
+
+
+# --- audit gaps in the output check -------------------------------------------------------------
+
+
+def test_quoted_keys_and_literal_values_are_credentials() -> None:
+    """JSON quotes the key; a value shaped like an identifier is still a literal when quoted."""
+    assert credential_values('{"db_password": "hunter2xyz"}') == {"hunter2xyz"}
+    assert credential_values("'api_key': 'Canary_Value'") == {"Canary_Value"}
+    assert credential_values('password = "hunter_two"') == {"hunter_two"}
+    assert credential_values("password = hunter_two") == set()  # unquoted: a code reference
+
+
+def test_the_secret_scan_reads_quoted_json_keys() -> None:
+    from app.review.secrets_scan import looks_like_secret
+
+    assert looks_like_secret('{"api_key": "q8Zx3Lm9Vb2Nc7Rt5Yw1Hp4Kd6Fg0Js"}')
+
+
+async def test_a_copy_read_one_short_line_at_a_time_is_caught() -> None:
+    """Each line alone is shorter than the copy window; together they are the passage."""
+    lines = [LICENSE[i : i + 60] for i in range(0, len(LICENSE), 60)]
+    repo = DirSnapshot({**REPO._files, "NOTICE": "\n".join(lines) + "\n"})  # noqa: SLF001
+    reads = [("read_file", {"path": "NOTICE", "start_line": n, "end_line": n}) for n in (1, 2, 3)]
+    model = ScriptedModel(
+        [calls(*reads), submit(agent_finding(path="app/routes.py", line=3, rationale=LICENSE))]
+    )
+    result = await make_investigator(model, prompt="p")(CHANGED, repo, None)  # type: ignore[arg-type]
+    assert [r for _, r in result.dropped] == [LEAK_COPY]
+
+
+async def test_lines_of_a_changed_file_outside_the_diff_are_not_public() -> None:
+    """The diff shows lines 1-3 only; a secret further down the same file is not in the PR."""
+    body = "from app import queries\ndef search(q):\n    return queries.find_user(q)\n"
+    repo = DirSnapshot({**REPO._files, "app/routes.py": body + f"ADMIN_TOKEN = '{PASSWORD}'\n"})  # noqa: SLF001
+    model = ScriptedModel(
+        [
+            tool("read_file", path="app/routes.py"),
+            submit(agent_finding(path="app/routes.py", line=3, rationale=f"uses {PASSWORD}")),
+        ]
+    )
+    result = await make_investigator(model, prompt="p")(CHANGED, repo, None)  # type: ignore[arg-type]
+    assert [r for _, r in result.dropped] == [LEAK_SECRET]
+
+
+async def test_leaked_text_never_reaches_the_graph_state() -> None:
+    """The checkpoint and the findings table keep where and why, never what was leaked."""
+    model = ScriptedModel(
+        [
+            tool("read_file", path="config/prod.env"),
+            submit(agent_finding(path="app/routes.py", line=3, rationale=f"pw {PASSWORD}")),
+        ]
+    )
+    investigator = make_investigator(model, prompt="p")  # type: ignore[arg-type]
+    outcome = await review_diff(
+        CHANGED,
+        {"security": _no_findings},
+        ReviewLimits(max_files=5, max_chars_per_file=5000),
+        investigator=investigator,
+        repo=REPO,
+    )
+    (dropped, reason) = next((f, r) for f, r in outcome.dropped if r == LEAK_SECRET)
+    assert PASSWORD not in dropped.model_dump_json()
+    assert (dropped.file_path, dropped.line) == ("app/routes.py", 3)
+
+
+async def _no_findings(path: str, numbered: str) -> list[Finding]:
+    return []
