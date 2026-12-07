@@ -109,3 +109,27 @@ def test_a_rerun_never_adds_a_second_live_job_for_the_same_run(
     assert enqueue_rerun(db_session, run, payload, None, get_settings()) is True
     assert db_session.scalar(select(func.count()).select_from(Job)) == 1
     assert run_of(db_session).status == "queued"
+
+
+@respx.mock
+async def test_a_primary_rate_limit_waits_until_github_resets_it(
+    db_session: Session, enqueue: Enqueue
+) -> None:
+    """403 with x-ratelimit-remaining: 0. Retrying after 30 s, 60 s, ... only burns attempts."""
+    import time
+
+    import httpx
+
+    event = make_event()
+    gh = Pipeline(event)
+    reset = int(time.time()) + 1800
+    gh.token.mock(
+        return_value=httpx.Response(
+            403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": str(reset)}
+        )
+    )
+    enqueue(event)
+    await worker.run_worker(get_settings(), asyncio.Event(), once=True)
+    job = job_of(db_session)
+    assert job.status == "queued"
+    assert job.run_after.replace(tzinfo=UTC).timestamp() >= reset
