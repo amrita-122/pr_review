@@ -29,10 +29,10 @@ _KNOWN: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("OpenAI-style API key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
 )
-# name = "value": a credential-sounding name with a long quoted value.
+# name = "value" or "name": "value": a credential-sounding name with a long quoted value.
 _ASSIGNMENT = re.compile(
     r"(?i)\b\w*(?:secret|token|passw(?:or)?d|api[_-]?key|private[_-]?key|credential)\w*"
-    r"""\s*[:=]\s*["']([^"'\s]{16,})["']"""
+    r"""["']?\s*[:=]\s*["']([^"'\s]{16,})["']"""  # the key may be quoted too (JSON)
 )
 _PLACEHOLDER = re.compile(
     r"(?i)example|your|changeme|placeholder|dummy|sample|xxxx|\*{4}|<|\$\{|\{\{|%\(|test"

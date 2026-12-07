@@ -186,7 +186,14 @@ async def test_notes_and_agent_drops_reach_the_outcome() -> None:
         repo=REPO,
     )
     assert outcome.notes == [note]
-    assert (leaked, "agent output copies repository text") in outcome.dropped
+    (kept, reason) = next(
+        d for d in outcome.dropped if d[1] == "agent output copies repository text"
+    )
+    assert (kept.file_path, kept.line, kept.title) == (
+        leaked.file_path,
+        leaked.line,
+        "(text withheld)",
+    )
 
 
 async def test_held_findings_from_the_agent_are_held() -> None:

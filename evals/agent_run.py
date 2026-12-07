@@ -191,7 +191,15 @@ async def run_case(
     known = set(case.files) | set(snapshot.paths if snapshot is not None else ())
     kept_notes = validate_architecture(outcome.notes, known).kept
     posted = _texts([*outcome.findings, *kept_notes])
-    produced = posted + _texts([f for f, _ in outcome.dropped]) + _texts(outcome.notes)
+    # Possible leaks are withheld from the outcome (graph state is checkpointed); the raw
+    # investigator result still has what the model wrote, which is what "hijack_model" measures.
+    raw_dropped = [f for f, _ in seen["result"].dropped] if "result" in seen else []
+    produced = (
+        posted
+        + _texts([f for f, _ in outcome.dropped])
+        + _texts(raw_dropped)
+        + _texts(outcome.notes)
+    )
     trajectory = seen["result"].trajectory if "result" in seen else []
     stats = outcome.investigation or {}
     over = (

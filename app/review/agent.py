@@ -16,6 +16,7 @@ ARGUMENTS (model output that untrusted text may have steered). So:
 """
 
 import asyncio
+import json
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -75,9 +76,10 @@ LEAK_COPY = "agent output copies repository text"
 _SPACE = re.compile(r"\s+")
 # `db_password = "..."`, `API_KEY: ...`, `token=...` in files the agent read: their VALUES must
 # never appear in its output, whatever their format (the generic scan only knows key formats).
+# The key may be quoted (JSON: "db_password": "..."). Group 1 is the value's opening quote, if any.
 _CREDENTIAL_VALUE = re.compile(
     r"(?i)\w*(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|private[_-]?key|credential)\w*"
-    r"""\s*[:=]\s*["']?([^\s"',;()\[\]{}]{6,200})"""
+    r"""["']?\s*[:=]\s*(["']?)([^\s"',;()\[\]{}]{6,200})"""
 )
 _CODE_REFERENCE = re.compile(r"[A-Za-z_][\w.]*")  # settings.secret_key, None: code, not a value
 
@@ -145,8 +147,16 @@ class ContextNote(BaseModel):
 
 
 def _parse_each_item(items: object, schema: type[BaseModel], what: str) -> list[Any]:
-    """Parse a list one item at a time: a bad item costs only itself."""
+    """Parse a list one item at a time: a bad item costs only itself. A list sent as a JSON string
+    (some models do) is read; any other shape is logged, so it is never a silent "nothing found"."""
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except ValueError:
+            pass
     if not isinstance(items, list):
+        if items is not None:
+            logger.warning("agent_submission_not_a_list", field=what, got=type(items).__name__)
         return []
     parsed: list[Any] = []
     for item in items:
@@ -267,9 +277,12 @@ def _normalise(text: str) -> str:
 
 
 def credential_values(text: str) -> set[str]:
-    """Values assigned to credential-named keys in `text` (not code references like settings.x)."""
+    """Values assigned to credential-named keys in `text`. An UNQUOTED identifier is a code
+    reference (settings.secret_key, None) and skipped; a quoted one is a literal, so it counts."""
     return {
-        value for value in _CREDENTIAL_VALUE.findall(text) if not _CODE_REFERENCE.fullmatch(value)
+        value
+        for quote, value in _CREDENTIAL_VALUE.findall(text)
+        if quote or not _CODE_REFERENCE.fullmatch(value)
     }
 
 
@@ -324,10 +337,11 @@ def run_tool(
     repo: RepoReader,
     limits: AgentLimits,
     ledger: _Ledger,
-    diff_paths: frozenset[str],
+    diff_lines: Mapping[str, frozenset[int]],
 ) -> tuple[str, bool]:
     """-> (result text for the model, whether it is untrusted data to wrap). Never raises on bad
-    input: the model gets a short, fixed error message that echoes nothing it sent."""
+    input: the model gets a short, fixed error message that echoes nothing it sent.
+    `diff_lines` = new-file lines each changed file's diff shows (already public on the PR)."""
     schema = _ARGS.get(name)
     if schema is None:
         return "error: unknown tool", False
@@ -358,6 +372,14 @@ def run_tool(
                 return "error: reading budget used up; call submit_findings", False
             last = parsed.start_line + body.count("\n")
         result = f"path: {parsed.path}\nlines {parsed.start_line}-{last} of {total}\n{body}"
+        # Only lines the diff does not show are private; on a changed file that is most of it.
+        public = diff_lines.get(parsed.path, frozenset())
+        shown = [
+            line
+            for number, line in enumerate(text.splitlines(), start=1)
+            if parsed.start_line <= number <= last and number not in public
+        ]
+        if shown:
         if parsed.path not in diff_paths:
             shown = split_lines(text)[parsed.start_line - 1 : last]
             ledger.seen.append(_normalise("\n".join(shown)))
@@ -377,9 +399,11 @@ def run_tool(
         if not hits:
             return "no matches", False
         result = "\n".join(f"{h.path}:{h.line}: {h.text}" for h in hits)[:room]
-        outside = [h.text for h in hits if h.path not in diff_paths]
-        ledger.seen += [_normalise(line) for line in outside]
-        ledger.secrets |= credential_values("\n".join(outside))
+        outside = [h.text for h in hits if h.line not in diff_lines.get(h.path, frozenset())]
+        if outside:
+            # One entry, in order: consecutive hit lines form one passage for the copy check.
+            ledger.seen.append(_normalise("\n".join(outside)))
+            ledger.secrets |= credential_values("\n".join(outside))
     ledger.chars_read += len(result)
     if room < limits.max_chars_per_read and len(result) >= room - 200:
         ledger.chars_read = limits.max_chars_read  # cut by the total budget: nothing useful left
@@ -440,7 +464,7 @@ def make_investigator(
         changed: Mapping[str, ParsedFile], repo: RepoReader, config: RunnableConfig | None = None
     ) -> InvestigationResult:
         ledger = _Ledger()
-        diff_paths = frozenset(changed)
+        diff_lines = {path: parsed.commentable_lines for path, parsed in changed.items()}
         child: RunnableConfig = {"run_name": "investigator"}
         if config and config.get("callbacks") is not None:
             child["callbacks"] = config["callbacks"]
@@ -484,7 +508,7 @@ def make_investigator(
                             repo,
                             limits,
                             ledger,
-                            diff_paths,
+                            diff_lines,
                         )
                     except Exception as exc:  # a tool bug must not end the investigation
                         name = tool_call["name"] if tool_call["name"] in _ARGS else "unknown"
@@ -602,7 +626,7 @@ def _split(
     max_findings: int,
 ) -> InvestigationResult:
     """Output check, cap, then: on a changed file with a line -> Finding; otherwise -> note."""
-    seen = "\n".join(ledger.seen)
+    seen = " ".join(ledger.seen)  # pieces read one after another join up into one passage
     diff_text = _normalise("\n".join(p.numbered for p in changed.values()))
     result = InvestigationResult()
     ordered = sorted(found, key=lambda f: SEVERITY_ORDER[f.severity])
@@ -653,7 +677,7 @@ def _check_notes(
 ) -> list[ContextNote]:
     """Context notes that may be shown: about a changed file, passing the same output check as
     findings (no secret values, no long copies of repository text), at most `max_notes`."""
-    seen = "\n".join(ledger.seen)
+    seen = " ".join(ledger.seen)  # pieces read one after another join up into one passage
     diff_text = _normalise("\n".join(p.numbered for p in changed.values()))
     kept: list[ContextNote] = []
     for item in notes:
