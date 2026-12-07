@@ -228,17 +228,19 @@ async def _on_failure(claimed: ClaimedJob, failure: JobFailure, settings: Settin
     if final:
         with get_session() as session:
             fail_job(session, claimed.id, error=failure.message)
+        failed = False
         if isinstance(run_id, str):
             with get_session() as session:
-                runs.finish_run(
+                failed = runs.finish_run(
                     session,
                     run_id,
                     status=runs.FAILED,
                     error=failure.message,
                     failure_reason=failure.reason,
                 )
-        with contextlib.suppress(ValidationError):
-            await post_failure_notice(ReviewJobPayload.model_validate(claimed.payload))
+        if failed:  # never a "review failed" notice under a review that was posted or held
+            with contextlib.suppress(ValidationError):
+                await post_failure_notice(ReviewJobPayload.model_validate(claimed.payload))
         await send_alert(
             settings,
             f"review job failed for good: reason={failure.reason} run_id={run_id} "
@@ -297,17 +299,19 @@ async def _notify_gave_up(jobs: list[tuple[str, dict[str, Any]]]) -> None:
         if kind == CONFIRM_REVIEW:
             continue  # requeue_stale already put the run back to awaiting; nothing to announce
         run_id = raw.get("run_id")
-        if isinstance(run_id, str):
-            with get_session() as session:
-                runs.finish_run(
-                    session,
-                    run_id,
-                    status=runs.FAILED,
-                    error="lease expired (worker stopped)",
-                    failure_reason="internal",
-                )
-        with contextlib.suppress(ValidationError):
-            await post_failure_notice(ReviewJobPayload.model_validate(raw))
+        if not isinstance(run_id, str):
+            continue
+        with get_session() as session:
+            failed = runs.finish_run(
+                session,
+                run_id,
+                status=runs.FAILED,
+                error="lease expired (worker stopped)",
+                failure_reason="internal",
+            )
+        if failed:  # a worker that died AFTER posting or holding: say nothing
+            with contextlib.suppress(ValidationError):
+                await post_failure_notice(ReviewJobPayload.model_validate(raw))
 
 
 async def run_worker(settings: Settings, stop: asyncio.Event, *, once: bool = False) -> None:

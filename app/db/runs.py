@@ -159,10 +159,20 @@ def is_superseded(session: Session, run_id: str) -> bool:
     return run is not None and run.status == SUPERSEDED
 
 
+# Resting states a failed job attempt must never move a run out of: the review is posted, held,
+# being confirmed or finished for good. (A deadline can hit after the post, while closing fixed
+# threads, or after the hold was recorded, while writing the 'pending' comment.)
+SETTLED = (OK, AWAITING_CONFIRMATION, CONFIRMING, EXPIRED, CLOSED, DISMISSED, SUPERSEDED)
+# ...and the ones that must never be turned into `failed` (a confirm job's failure handles
+# `confirming` itself).
+NOT_FAILABLE = (OK, AWAITING_CONFIRMATION, EXPIRED, CLOSED, DISMISSED, SUPERSEDED)
+
+
 def set_retrying(session: Session, run_id: str, *, error: str, reason: str) -> None:
-    """An attempt failed but the job will be retried: back to queued, remember why."""
+    """An attempt failed but the job will be retried: back to queued, remember why. A run that
+    already reached a resting state stays there (the retry then finds nothing to do)."""
     run = session.get(ReviewRun, run_id)
-    if run is None or run.status == SUPERSEDED:
+    if run is None or run.status in SETTLED:
         return
     run.status = QUEUED
     run.error = error[:MAX_ERROR_CHARS]
@@ -201,16 +211,21 @@ def finish_run(
     status: str,
     error: str | None = None,
     failure_reason: str | None = None,
-) -> None:
+) -> bool:
+    """Set the final status. False (nothing changed) for a superseded run, and for `failed` on a
+    run that already settled: a review that was posted or held never becomes 'failed'."""
     run = session.get(ReviewRun, run_id)
     if run is None or run.status == SUPERSEDED:
-        return  # a superseded run stays superseded
+        return False  # a superseded run stays superseded
+    if status == FAILED and run.status in NOT_FAILABLE:
+        return False
     run.status = status
     run.finished_at = datetime.now(UTC)
     # Exception type + short message only: never a stack trace (may hold URLs or secrets).
     run.error = error[:MAX_ERROR_CHARS] if error else None
     run.failure_reason = failure_reason
     session.commit()
+    return True
 
 
 def claim_failure_comment(session: Session, run_id: str) -> bool:
