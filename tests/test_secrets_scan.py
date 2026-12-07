@@ -87,3 +87,11 @@ async def test_public_repo_secret_goes_to_the_private_channel_not_the_pr() -> No
     )
     assert outcome.findings == [] and len(outcome.private) == 1
     assert outcome.private[0].severity is Severity.HIGH
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\x0c", "\x85", "\x1c"])
+def test_a_secret_after_a_unicode_line_break_on_the_same_line_is_found(sep: str) -> None:
+    """Git ends a line only at \\n. Splitting on more (str.splitlines) put the key on a line with
+    no "L1 +" prefix, and the scan skipped it."""
+    (finding,) = scan_secrets(_parsed(f'x = 1{sep}KEY = "{AWS}"'))
+    assert finding.line == 1

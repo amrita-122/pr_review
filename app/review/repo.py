@@ -17,6 +17,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
+from app.diff.parse import split_lines
 from app.review.context import is_safe_path
 
 MAX_QUERY_CHARS = 200  # longer search strings are refused: they are not a real search
@@ -146,7 +147,7 @@ class DirSnapshot:
             return
         found = 0
         for path in sorted(self._files):
-            for number, line in enumerate(self._files[path].splitlines(), start=1):
+            for number, line in enumerate(split_lines(self._files[path]), start=1):
                 if keep(line):
                     yield Hit(path=path, line=number, text=line.strip()[:MAX_HIT_TEXT_CHARS])
                     found += 1
