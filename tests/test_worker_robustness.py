@@ -79,3 +79,33 @@ def test_lease_times_come_from_the_database_clock(db_session: Session) -> None:
     """On SQLite (tests) it is the process clock; on Postgres it is now() (see the PG tests)."""
     now = worker.db_now(db_session)
     assert now.tzinfo is not None and abs((datetime.now(UTC) - now).total_seconds()) < 5
+
+
+def test_a_rerun_never_adds_a_second_live_job_for_the_same_run(
+    db_session: Session, enqueue: Enqueue
+) -> None:
+    """A failed run whose retry is still queued, then /review: one job, not two paid reviews."""
+    from sqlalchemy import func, select
+
+    from app.db.models import Job
+    from app.jobs.payload import ConfirmJobPayload
+    from app.jobs.queue import enqueue_rerun
+
+    event = make_event()
+    enqueue(event)
+    run = run_of(db_session)
+    run.status = "failed"
+    db_session.commit()
+    payload = ConfirmJobPayload(
+        run_id=run.id,
+        installation_id=1,
+        owner=event.owner,
+        repo=event.repo,
+        number=event.number,
+        comment_id=9,
+        commenter_login="maintainer",
+        command="review",
+    )
+    assert enqueue_rerun(db_session, run, payload, None, get_settings()) is True
+    assert db_session.scalar(select(func.count()).select_from(Job)) == 1
+    assert run_of(db_session).status == "queued"
