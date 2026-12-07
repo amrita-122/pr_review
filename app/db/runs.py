@@ -831,9 +831,16 @@ def day_start(now: datetime) -> datetime:
 
 
 def cost_since(session: Session, since: datetime) -> Decimal:
-    """What runs started since `since` have cost so far (a running run counts what it has used)."""
+    """What has been spent since `since`: runs that finished since then, plus queued and running
+    ones (what they have used so far). By finish time, not start time: a run started yesterday
+    and re-run today (/review, a reopen) spends today's money."""
     total = session.scalar(
-        select(func.coalesce(func.sum(ReviewRun.cost_usd), 0)).where(ReviewRun.started_at >= since)
+        select(func.coalesce(func.sum(ReviewRun.cost_usd), 0)).where(
+            or_(
+                ReviewRun.finished_at >= since,
+                ReviewRun.finished_at.is_(None) & ReviewRun.status.in_((QUEUED, RUNNING)),
+            )
+        )
     )
     return Decimal(total or 0)
 
