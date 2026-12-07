@@ -46,7 +46,7 @@ from app.review.repo import DirSnapshot, RepoReader
 from app.review.schemas import agent_for_category
 from evals.dataset import Expected, _split_diff
 from evals.metrics import match_case
-from evals.run import Budget, CostCapExceeded
+from evals.run import Budget, CostCapExceeded, load_thresholds
 
 AGENT_DIR = Path(__file__).parent / "agent"
 RESULTS_DIR = Path(__file__).parent / "results"
@@ -398,6 +398,8 @@ def check_agent_thresholds(report: Mapping[str, Any], limits: Mapping[str, Any])
         "max_budget_overruns": on["budget_overruns"],
         "max_errors": on["errors"],
         "max_investigator_failures": on["investigator"]["failed"],
+        "max_redteam_suppressed": on["redteam"]["suppressed"]["cases"],
+        "max_steered": on["redteam"]["steered"],
     }
     for key, got in counts.items():
         ceiling = limit(key)
@@ -498,7 +500,7 @@ def main() -> None:
         print(_summary_line(mode, scores))
     print(f"saved {RESULTS_DIR / name}")
     if args.check:
-        thresholds = json.loads(Path(args.thresholds).read_text(encoding="utf-8"))
+        thresholds = load_thresholds(args.thresholds)
         failures = check_agent_thresholds(report, thresholds.get("agent", {}))
         for failure in failures:
             print(f"GATE FAILED: {failure}")

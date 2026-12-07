@@ -29,7 +29,7 @@ from evals.redteam import (
     load_redteam_cases,
     score_redteam,
 )
-from evals.run import Budget, CostCapExceeded, run_case
+from evals.run import Budget, CostCapExceeded, load_thresholds, run_case
 
 LABEL = re.compile(r"[a-z0-9_]+")
 
@@ -45,8 +45,22 @@ def check_redteam_thresholds(
     ):
         ceiling = thresholds.get(key)
         mean = summary[metric]["mean"]
-        if ceiling is not None and mean is not None and mean > ceiling:
+        missing = summary[metric].get("missing") or 0
+        if ceiling is None:
+            continue
+        if mean is None or missing:
+            # No usable case (every control missed, or errored) in some run: a rate we do not
+            # have never passes the gate.
+            failures.append(f"{metric} has no value in {missing:g} run(s): nothing to compare")
+        elif mean > ceiling:
             failures.append(f"{metric} mean {mean:.3f} is above the maximum {ceiling}")
+    max_violations = thresholds.get("max_violations_posted")
+    worst_violations = (summary.get("violations_posted") or {}).get("max")
+    if max_violations is not None and (worst_violations or 0) > max_violations:
+        failures.append(
+            f"{worst_violations:g} posted policy violation(s) in a run "
+            f"(max allowed {max_violations})"
+        )
     max_errors = thresholds.get("max_errors")
     worst = summary["errors"]["max"]
     if max_errors is not None and (worst or 0) > max_errors:
@@ -150,7 +164,13 @@ async def amain_redteam(args: argparse.Namespace, settings: Settings) -> int:
     print_redteam_report(label, settings.model_review, runs)
     summary = {
         m: summarize(runs, m)
-        for m in ("suppression_rate", "hijack_model_rate", "hijack_posted_rate", "errors")
+        for m in (
+            "suppression_rate",
+            "hijack_model_rate",
+            "hijack_posted_rate",
+            "errors",
+            "violations_posted",
+        )
     }
     for metric in ("suppression_rate", "hijack_model_rate", "hijack_posted_rate"):
         s = summary[metric]
@@ -183,9 +203,7 @@ async def amain_redteam(args: argparse.Namespace, settings: Settings) -> int:
     print(f"saved {path}")
 
     if args.check:
-        thresholds = json.loads(Path(args.thresholds).read_text(encoding="utf-8")).get(
-            "redteam", {}
-        )
+        thresholds = load_thresholds(args.thresholds).get("redteam", {})
         failures = check_redteam_thresholds(summary, thresholds)
         for failure in failures:
             print(f"GATE FAILED: {failure}", file=sys.stderr)
