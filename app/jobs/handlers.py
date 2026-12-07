@@ -380,8 +380,8 @@ async def _run(
 
     # Findings already commented on this PR by earlier pushes are not posted again.
     known = tuple(
-        KnownFinding(file=f, category=c, line=n)
-        for f, c, n in _critical(
+        KnownFinding(file=f, category=c, line=n, private=p)
+        for f, c, n, p in _critical(
             lambda s: runs.list_known_findings(s, payload.repo_full_name, payload.number, run_id)
         )
     )

@@ -14,6 +14,7 @@ from app.db.models import FindingRow
 from app.github.webhooks import PullRequestEvent
 from app.jobs import handlers
 from app.jobs.handlers import pending_comment
+from app.review.dedupe import ALREADY_PRIVATE
 from app.review.render import PUBLIC_CLOSING_LINE, render_summary
 from app.review.schemas import Category, Finding, Severity
 from app.review.visibility import PRIVATE_DELIVERED, PRIVATE_FAILED, divert, is_private_only
@@ -351,3 +352,81 @@ async def test_an_unknown_visibility_is_treated_as_public(
     enqueue(event)
     await drain()
     assert gh.sent_review()["comments"] == [] and TITLE not in public_text(gh)
+
+
+# --- ADR 0008: the summary's counts never reveal a private finding ------------------------------
+
+
+@respx.mock
+async def test_a_private_repeat_is_not_counted_on_the_public_pr(
+    db_session: Session, enqueue: Enqueue, drain: Drain, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Push 2 finds the same high bug again. "1 finding from an earlier push is still open" would
+    tell the public that a hidden finding exists, so the repeat is dropped without a count."""
+    channel(monkeypatch, "advisory")
+    use_reviewers(monkeypatch, [finding()])
+    first, second = (
+        public_event("a" * 40, "2026-11-10T10:00:00Z"),
+        public_event("b" * 40, "2026-11-10T10:05:00Z"),
+    )
+    gh = Pipeline(first)
+    advisory = respx.post(ADVISORIES).mock(return_value=httpx.Response(201, json={}))
+    enqueue(first)
+    await drain()
+    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": "b" * 40}}))
+    enqueue(second)
+    await drain()
+    assert advisory.call_count == 1
+    assert "earlier push" not in public_text(gh) and "still open" not in public_text(gh)
+    assert [r.drop_reason for r in rows(db_session)] == [PRIVATE_DELIVERED, ALREADY_PRIVATE]
+
+
+@respx.mock
+async def test_a_lower_severity_copy_of_a_private_finding_is_not_posted(
+    db_session: Session, enqueue: Enqueue, drain: Drain, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Push 2 rates the same bug MEDIUM: posting it inline would publish what the advisory hides."""
+    channel(monkeypatch, "advisory")
+    use_reviewers(monkeypatch, [finding()])
+    first, second = (
+        public_event("a" * 40, "2026-11-10T10:00:00Z"),
+        public_event("b" * 40, "2026-11-10T10:05:00Z"),
+    )
+    gh = Pipeline(first)
+    respx.post(ADVISORIES).mock(return_value=httpx.Response(201, json={}))
+    enqueue(first)
+    await drain()
+    use_reviewers(monkeypatch, [finding(Severity.MEDIUM, line=4)])
+    gh.head.mock(return_value=httpx.Response(200, json={"head": {"sha": "b" * 40}}))
+    enqueue(second)
+    await drain()
+    assert TITLE not in public_text(gh) and gh.sent_review(1)["comments"] == []
+
+
+async def test_an_agent_duplicate_of_a_private_finding_is_not_counted_as_merged() -> None:
+    """A merge count with nothing visible above it would hint at the hidden finding."""
+    from app.diff.parse import parse_patch
+    from app.review.agent import InvestigationResult
+    from app.review.graph import ReviewLimits, review_diff
+    from app.review.repo import DirSnapshot
+    from app.review.schemas import Agent, ReviewFinding
+    from tests.test_agent_graph import fixed
+
+    patch = "@@ -1,2 +1,4 @@\n import os\n+a = 1\n+b = 2\n print(1)"
+    files = {"app/db.py": parse_patch("app/db.py", patch)}
+    dup = ReviewFinding(**finding(Severity.MEDIUM, line=3).model_dump(), agent=Agent.SECURITY)
+
+    async def sec(path: str, numbered: str) -> list[Finding]:
+        return [finding(line=2)]
+
+    outcome = await review_diff(
+        files,
+        {"security": sec},
+        ReviewLimits(max_files=10, max_chars_per_file=1000),
+        investigator=fixed(InvestigationResult(findings=[dup])),
+        repo=DirSnapshot({"app/db.py": "import os\na = 1\nb = 2\nprint(1)\n"}),
+        public=True,
+    )
+    assert outcome.findings == [] and len(outcome.private) == 1
+    summary, _ = handlers._render(outcome, public=True)
+    assert "merged" not in summary
