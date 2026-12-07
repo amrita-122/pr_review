@@ -123,6 +123,7 @@ class IssueRef(BaseModel):
     user: CommentUser | None = None  # the author of the PR (a PR is an issue)
     # Only present when the comment is on a PR. Plain issues omit it.
     pull_request: dict[str, Any] | None = None
+    state: str | None = None  # "open" or "closed" (a merged PR is closed)
 
 
 class IssueCommentEvent(BaseModel):
