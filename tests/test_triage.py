@@ -317,3 +317,13 @@ def test_settings_price_table_prices_the_haiku_triage_model_separately() -> None
     assert s.price_table.for_model(s.model_triage).input_per_mtok == Decimal("0.10")
     assert s.price_table.for_model(s.model_review).input_per_mtok == s.price_input_per_mtok
     assert s.price_table.for_model("some-unknown-model") == s.price_table.default
+
+
+def test_a_long_padded_line_is_scanned_in_linear_time() -> None:
+    """The SQL rule used ".+": 20,000 "select " on one line took about 12 seconds."""
+    import time
+
+    start = time.perf_counter()
+    assert rule_risk("x.txt", "L1 + " + "select " * 20_000) == "low"
+    assert time.perf_counter() - start < 1.0
+    assert rule_risk("x.py", "L1 + q = 'SELECT name FROM users WHERE id=' + uid") == "high"
