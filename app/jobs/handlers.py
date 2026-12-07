@@ -1019,8 +1019,9 @@ async def _architecture_step(
     Both are off by default. Best effort by design: any failure (retrieval, model, parsing) is
     logged by kind and yields no notes; it never fails or delays the review that is already worth
     posting. Related files are read here, at the edge, and handed to the agent as plain data.
-    Each note passes the output policy, the repeat check and a cap; on a public repo a high or
-    critical one goes to the private channel only (ADR 0008).
+    Each note passes the output policy, the repeat check and a cap. On a public repo no note goes
+    on the PR: a high or critical one goes to the private channel only, the rest are left out
+    (ADR 0008).
     """
     architect = build_architect()
     if not outcome.reviewed or (architect is None and not outcome.notes):
@@ -1072,10 +1073,15 @@ async def _architecture_step(
         summary_findings: list[ArchitectureFinding] = []
         for finding in kept:
             file = finding.files[0] if finding.files else "(repository)"
-            private = payload.is_public and finding.severity in PRIVATE_SEVERITIES
-            if not private:
+            if not payload.is_public:
                 summary_findings.append(finding)
                 rows.append((file, finding.severity.value, finding.title, label))
+                continue
+            # Public repo: a note is free model text that may describe a vulnerability whatever
+            # its severity, so it never goes on the PR (ADR 0008; ADR 0014 for context notes).
+            if finding.severity not in PRIVATE_SEVERITIES:
+                logger.info("note_left_out", reason=runs.NOTE_LEFT_OUT, label=label)
+                rows.append((file, finding.severity.value, finding.title, runs.NOTE_LEFT_OUT))
                 continue
             # Public repo, high/critical: private channel only, fail closed (ADR 0008).
             where = ", ".join(f"`{p}`" for p in finding.files) or "the repository as a whole"
