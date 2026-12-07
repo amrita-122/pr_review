@@ -157,3 +157,14 @@ def test_the_architecture_agent_is_off_by_default_and_validated_when_on() -> Non
     assert settings(architecture_prompt_version="nope_v9")
     with pytest.raises(ValueError, match="ARCHITECTURE_MAX"):
         settings(architecture_max_files=0)
+
+
+def test_every_setting_is_listed_in_env_example() -> None:
+    """A deployer reads .env.example to learn what can be set; a missing one is a hidden knob."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+    lines = [line.lstrip("# ") for line in text.splitlines() if "=" in line]
+    listed = {line.split("=", 1)[0].strip().upper() for line in lines}
+    missing = sorted(name.upper() for name in Settings.model_fields if name.upper() not in listed)
+    assert missing == []
