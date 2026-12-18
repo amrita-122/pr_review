@@ -8,10 +8,12 @@ handler) and arrive here as plain data, so this module does no IO except the mod
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from typing import Protocol
 
 import structlog
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 from tenacity.wait import wait_base
@@ -83,10 +85,16 @@ class ArchitectureResult(BaseModel):
         return parsed
 
 
-# changed files (path -> parsed diff), related files -> findings
-ArchitectureReviewer = Callable[
-    [Mapping[str, ParsedFile], list[ContextFile]], Awaitable[list[ArchitectureFinding]]
-]
+class ArchitectureReviewer(Protocol):
+    """Changed files (path -> parsed diff) and related files -> findings. `config` carries the
+    caller's callbacks, so the job's usage handler counts this call's tokens in the run cost."""
+
+    def __call__(
+        self,
+        changed: Mapping[str, ParsedFile],
+        context: list[ContextFile],
+        config: RunnableConfig | None = None,
+    ) -> Awaitable[list[ArchitectureFinding]]: ...
 
 
 def build_architecture_message(
@@ -137,7 +145,9 @@ def make_architecture_reviewer(
 ) -> ArchitectureReviewer:
     structured = model.with_structured_output(ArchitectureResult, method="json_schema")
 
-    async def call_once(messages: list[BaseMessage]) -> ArchitectureResult:
+    async def call_once(
+        messages: list[BaseMessage], config: RunnableConfig | None
+    ) -> ArchitectureResult:
         async for attempt in AsyncRetrying(
             retry=retry_if_exception_type(_TRANSIENT),
             wait=wait or wait_exponential(multiplier=1, max=20),
@@ -146,14 +156,16 @@ def make_architecture_reviewer(
         ):
             with attempt:
                 async with asyncio.timeout(timeout_seconds):
-                    raw = await structured.ainvoke(messages)
+                    raw = await structured.ainvoke(messages, config=config)
                 if not isinstance(raw, ArchitectureResult):
                     raise ReviewFailed(f"unexpected model output type: {type(raw).__name__}")
                 return raw
         raise AssertionError("unreachable")  # pragma: no cover
 
     async def review(
-        changed: Mapping[str, ParsedFile], context: list[ContextFile]
+        changed: Mapping[str, ParsedFile],
+        context: list[ContextFile],
+        config: RunnableConfig | None = None,
     ) -> list[ArchitectureFinding]:
         messages: list[BaseMessage] = [
             SystemMessage(content=prompt),
@@ -161,7 +173,7 @@ def make_architecture_reviewer(
         ]
         for output_attempt in (1, 2):
             try:
-                return (await call_once(messages)).findings
+                return (await call_once(messages, config)).findings
             except (*_BAD_OUTPUT, ReviewFailed) as exc:
                 logger.warning(
                     "bad_architecture_output", attempt=output_attempt, error=type(exc).__name__
