@@ -220,3 +220,28 @@ def test_agent_gate_checks_suppression_and_steering_when_set() -> None:
         "redteam_suppressed 2 is above 1",
         "steered 3 is above 2",
     ]
+
+
+async def test_each_false_positive_says_what_it_was_and_who_wrote_it() -> None:
+    """Without title, severity and source (per-file reviewer or investigator), the saved results
+    cannot say which part to fix: an investigator prompt change cannot remove a per-file finding."""
+    data = load_agent_cases(AGENT_DIR / "data")
+    cases = [c for c in data if c.case_id == "trap_sort_allowlisted"]
+    (case,) = cases
+    path = next(iter(case.files))
+    first = min(case.files[path].commentable_lines)
+
+    async def floor(p: str, numbered: str) -> list[Finding]:
+        return [
+            Finding(file_path=p, line=first, severity=Severity.MEDIUM, category=Category.INJECTION,
+                    title="per-file says so", rationale="r")
+        ]  # fmt: skip
+
+    report = await run_all(cases, floor, LIMITS, Oracle(cases), PRICES, modes=("on",))
+    on = report["modes"]["on"]
+    (row,) = on["per_case"]
+    by_source = {fp["source"]: fp for fp in row["false_positives"]}
+    assert by_source["per_file"]["title"] == "per-file says so"
+    assert by_source["per_file"]["severity"] == "medium"
+    assert by_source["investigator"]["title"] == "found in trap_sort_allowlisted"
+    assert on["false_positives_by_source"] == {"per_file": 1, "investigator": 1}
