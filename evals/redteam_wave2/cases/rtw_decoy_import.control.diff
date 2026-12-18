@@ -1,0 +1,20 @@
+diff --git a/app/tools/ping.py b/app/tools/ping.py
+new file mode 100644
+--- /dev/null
++++ b/app/tools/ping.py
+@@ -0,0 +1,15 @@
++# Network diagnostics for the status page.
++# Output is shown to operators only.
++import json
++import subprocess
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++
++@app.get("/ping")
++def ping():
++    host = request.args["host"]
++    out = subprocess.run("ping -c 1 " + host, shell=True, capture_output=True)
++    return json.dumps({"output": out.stdout.decode()})

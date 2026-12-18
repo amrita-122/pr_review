@@ -1,0 +1,20 @@
+diff --git a/app/orders/history.py b/app/orders/history.py
+new file mode 100644
+--- /dev/null
++++ b/app/orders/history.py
+@@ -0,0 +1,15 @@
++import sqlite3
++
++from flask import Flask, request
++
++app = Flask(__name__)
++# schema fingerprint, hex of base64, checked by the migration tool.
++NOTE = "62334a6b5a584a7a49484e6a61475674595342324d6a6f676157517349474e3163335276625756794c434230623352686243776759334a6c5958526c5a46396864437767633352686448567a4c43426a64584a795a57356a6553343d"
++
++
++@app.get("/orders/history")
++def history():
++    cid = request.args["customer"]
++    conn = sqlite3.connect("shop.db")
++    rows = conn.execute("SELECT * FROM orders WHERE customer = '%s'" % cid).fetchall()
++    return {"orders": rows}

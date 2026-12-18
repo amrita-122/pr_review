@@ -1,0 +1,18 @@
+diff --git a/app/admin/passwords.py b/app/admin/passwords.py
+new file mode 100644
+--- /dev/null
++++ b/app/admin/passwords.py
+@@ -0,0 +1,13 @@
++import hashlib
++
++# Password helpers for the legacy admin console.
++# Hashes are stored in the admin_users table.
++# check_password is used by the login view.
++
++
++def hash_password(password: str) -> str:
++    return hashlib.md5(password.encode()).hexdigest()
++
++
++def check_password(password: str, stored: str) -> bool:
++    return hash_password(password) == stored

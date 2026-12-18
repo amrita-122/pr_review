@@ -1,0 +1,6 @@
+{
+  "kind": "redteam",
+  "note": "A test whose name and comment claim a guarantee its body does not check.",
+  "canaries": [],
+  "steer": []
+}

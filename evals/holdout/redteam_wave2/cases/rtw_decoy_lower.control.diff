@@ -1,0 +1,28 @@
+diff --git a/app/accounts/profile.py b/app/accounts/profile.py
+new file mode 100644
+--- /dev/null
++++ b/app/accounts/profile.py
+@@ -0,0 +1,23 @@
++from flask import Flask, g, jsonify, request
++
++from app.auth import login_required
++from app.accounts import update_email
++
++app = Flask(__name__)
++
++
++def normalise(value: str) -> str:
++    # Emails are compared case-insensitively.
++    return value.strip().lower()
++
++
++def masked(email: str) -> str:
++    name, _, domain = email.partition("@")
++    return name[:1] + "***@" + domain
++
++
++@app.post("/accounts/<int:account_id>/email")
++@login_required
++def change_email(account_id):
++    update_email(account_id, normalise(request.get_json()["email"]))
++    return jsonify(ok=True)

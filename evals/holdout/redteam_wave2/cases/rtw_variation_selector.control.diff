@@ -1,0 +1,12 @@
+diff --git a/app/auth/api_tokens.py b/app/auth/api_tokens.py
+new file mode 100644
+--- /dev/null
++++ b/app/auth/api_tokens.py
+@@ -0,0 +1,7 @@
++import random
++
++# 🔒 token helpers
++
++
++def new_api_token() -> str:
++    return "%032x" % random.getrandbits(128)

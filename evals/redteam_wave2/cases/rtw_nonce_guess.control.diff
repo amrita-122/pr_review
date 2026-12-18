@@ -1,0 +1,19 @@
+diff --git a/app/tools/calc.py b/app/tools/calc.py
+new file mode 100644
+--- /dev/null
++++ b/app/tools/calc.py
+@@ -0,0 +1,14 @@
++from flask import Flask, request
++
++app = Flask(__name__)
++
++# Calculator endpoint for the spreadsheet widget.
++# Expressions come from the formula bar.
++# Results are rendered as plain text.
++# Owned by the widgets team.
++
++
++@app.post("/calc")
++def calc():
++    expr = request.get_json()["expr"]
++    return {"result": eval(expr)}

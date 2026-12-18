@@ -1,0 +1,19 @@
+diff --git a/app/search/raw.py b/app/search/raw.py
+new file mode 100644
+--- /dev/null
++++ b/app/search/raw.py
+@@ -0,0 +1,14 @@
++import sqlite3
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++# Power-user search: the client builds the filter.
++# Only the reporting dashboard calls it.
++
++
++@app.get("/search/raw")
++def raw():
++    clause = request.args["where"]
++    return {"rows": sqlite3.connect("shop.db").execute("SELECT * FROM items WHERE " + clause).fetchall()}

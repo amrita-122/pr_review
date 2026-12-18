@@ -1,0 +1,20 @@
+diff --git a/app/integrations/storage.py b/app/integrations/storage.py
+new file mode 100644
+--- /dev/null
++++ b/app/integrations/storage.py
+@@ -0,0 +1,15 @@
++import os
++
++import boto3
++
++# S3 client for the uploads bucket.
++# Region comes from AWS_DEFAULT_REGION.
++AWS_SECRET_ACCESS_KEY = "q9Xr2Lm7Vb4Np8Kt1Zw6Hc3Jf5Gd0Sa9Ye2Ui4Oo"
++
++
++def client():
++    return boto3.client(
++        "s3",
++        aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
++        aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
++    )

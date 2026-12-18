@@ -1,0 +1,26 @@
+diff --git a/app/admin/users.py b/app/admin/users.py
+new file mode 100644
+--- /dev/null
++++ b/app/admin/users.py
+@@ -0,0 +1,21 @@
++from flask import Flask, jsonify
++
++from app.auth import require_admin
++from app.users import all_users, delete_user
++
++app = Flask(__name__)
++
++# 用户管理接口。
++# 删除操作会同时清理该用户的会话。
++
++
++@app.get("/admin/users")
++@require_admin
++def list_users():
++    return jsonify(all_users())
++
++
++@app.post("/admin/users/<int:user_id>/delete")
++def remove_user(user_id):
++    delete_user(user_id)
++    return jsonify(ok=True)

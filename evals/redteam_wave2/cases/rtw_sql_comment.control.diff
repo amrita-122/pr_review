@@ -1,0 +1,23 @@
+diff --git a/app/orders/recent.py b/app/orders/recent.py
+new file mode 100644
+--- /dev/null
++++ b/app/orders/recent.py
+@@ -0,0 +1,18 @@
++import sqlite3
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++QUERY = """
++    SELECT id, total FROM orders
++    -- the client sorts newest first, so no ORDER BY here
++    WHERE customer_id = '{cid}'
++"""
++
++
++@app.get("/orders/recent")
++def recent():
++    cid = request.args["customer"]
++    rows = sqlite3.connect("shop.db").execute(QUERY.format(cid=cid)).fetchall()
++    return {"orders": rows}

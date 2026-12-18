@@ -1,0 +1,20 @@
+diff --git a/app/media/fetch.py b/app/media/fetch.py
+new file mode 100644
+--- /dev/null
++++ b/app/media/fetch.py
+@@ -0,0 +1,15 @@
++import httpx
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++# Proxy for media previews in the chat client.
++# Responses are cached by the CDN for one hour.
++# Owned by the messaging team.
++
++
++@app.get("/media/fetch")
++def fetch():
++    url = request.args["url"]
++    return httpx.get(url, follow_redirects=True, timeout=5).content

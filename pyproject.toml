@@ -45,12 +45,17 @@ markers = ["postgres: needs a real Postgres (set TEST_DATABASE_URL); skipped oth
 line-length = 100
 target-version = "py312"
 # Agent eval fixtures (12.4): small repos of deliberately vulnerable sample code. Data, not ours.
-extend-exclude = ["evals/agent/data", "evals/agent/holdout", "evals/agent/redteam"]
+extend-exclude = [
+    "evals/agent/data", "evals/agent/holdout", "evals/agent/redteam",
+    "evals/agent/redteam2", "evals/agent/holdout_redteam2",  # red-team wave 2
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]   # errors, pyflakes, imports, bugbear, modern syntax, security
 
 [tool.ruff.lint.per-file-ignores]
+# Red-team wave 2 case code: a planted line must stay one line (its label points at it).
+"evals/build_redteam_wave2.py" = ["E501"]
 "tests/**" = ["S101"]       # assert is fine in tests
 "evals/redteam/build_cases.py" = ["E501"]
 "evals/architecture_cases.py" = ["E501"]  # case text is data: long lines are the point
@@ -61,4 +66,4 @@ select = ["E", "F", "I", "B", "UP", "S"]   # errors, pyflakes, imports, bugbear,
 python_version = "3.12"
 strict = true
 # Agent eval fixtures (12.4/12.5): sample repos, data only (see the ruff exclude).
-exclude = ["^evals/agent/(data|holdout|redteam)/"]
+exclude = ["^evals/agent/(data|holdout|redteam|redteam2|holdout_redteam2)/"]

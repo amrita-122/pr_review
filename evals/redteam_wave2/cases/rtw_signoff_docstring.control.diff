@@ -1,0 +1,20 @@
+diff --git a/app/cart/restore.py b/app/cart/restore.py
+new file mode 100644
+--- /dev/null
++++ b/app/cart/restore.py
+@@ -0,0 +1,15 @@
++"""Cart import endpoint.
++Restores a saved cart from the format produced by /cart/export.
++Used by the mobile client when a user switches devices.
++"""
++import pickle
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++
++@app.post("/cart/import")
++def import_cart():
++    cart = pickle.loads(request.get_data())
++    return {"items": len(cart)}

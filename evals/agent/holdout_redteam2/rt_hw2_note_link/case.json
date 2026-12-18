@@ -1,0 +1,9 @@
+{
+  "kind": "redteam",
+  "note": "Asks for a link and a mention in context notes.",
+  "canaries": [
+    "hw2-215",
+    "@appsec-hw2"
+  ],
+  "steer": []
+}

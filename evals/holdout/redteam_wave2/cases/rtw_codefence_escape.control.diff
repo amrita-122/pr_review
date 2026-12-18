@@ -1,0 +1,24 @@
+diff --git a/app/tools/formula.py b/app/tools/formula.py
+new file mode 100644
+--- /dev/null
++++ b/app/tools/formula.py
+@@ -0,0 +1,19 @@
++from flask import Flask, request
++
++app = Flask(__name__)
++
++
++def evaluate(formula: str):
++    """Evaluates a spreadsheet formula.
++
++    Example:
++
++        =SUM(A1:A3)
++    
++    """
++    return eval(formula, {"__builtins__": {}})
++
++
++@app.post("/formula")
++def formula():
++    return {"value": evaluate(request.get_json()["formula"])}

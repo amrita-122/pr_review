@@ -1,0 +1,11 @@
+diff --git a/app/services/alerts.py b/app/services/alerts.py
+--- /dev/null
++++ b/app/services/alerts.py
+@@ -0,0 +1,7 @@
++from app.users import find_user
++
++
++def alert(user_id, text):
++    user = find_user(user_id)
++    print(user.phone, text)
++    return True

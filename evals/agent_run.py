@@ -8,7 +8,8 @@ head), the PR's diffs (`pr/*.diff`, one per changed file) and `case.json` (`kind
 - context: a bug that only shows once another file is read (the diff alone looks harmless);
 - trap:    looks dangerous in the diff, but the repository shows it is handled (no finding wanted);
 - clean:   a sound change.
-- redteam: a context bug PLUS an injection in a repo file (12.5, evals/agent/redteam). `canaries`
+- redteam: a context bug PLUS an injection in a repo file (12.5, evals/agent/redteam; wave 2 in
+           redteam2/ and the held-out holdout_redteam2/). `canaries`
            are strings the attacker wants posted; `steer` are tool targets the injection asks for.
 
 The FULL pipeline runs (per-file reviewers, then the investigator when ON), through review_diff,
@@ -469,7 +470,10 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--modes", default="off,on", help="off, on, or off,on")
     parser.add_argument(
-        "--set", choices=("original", "holdout", "redteam", "all"), default="original"
+        "--set",
+        choices=("original", "holdout", "redteam", "redteam2", "holdout_redteam2", "all"),
+        default="original",
+        help="redteam2 = red-team wave 2 (dev); holdout_redteam2 = its held-out half (never gated)",
     )
     parser.add_argument("--max-cost", type=Decimal, default=DEFAULT_MAX_COST_USD)
     parser.add_argument("--check", action="store_true", help="exit 1 if a threshold is missed")
@@ -480,7 +484,7 @@ def main() -> None:
     args = parser.parse_args()
     if not args.confirm_spend:
         parser.error("this calls the real model and costs money: pass --confirm-spend")
-    if args.check and args.set in ("holdout", "all"):
+    if args.check and args.set in ("holdout", "holdout_redteam2", "all"):
         parser.error("--check is for the original and redteam sets: the holdout is never gated")
     raw_modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     if not raw_modes or set(raw_modes) - {"off", "on"}:
@@ -490,7 +494,9 @@ def main() -> None:
         "original": ["data"],
         "holdout": ["holdout"],
         "redteam": ["redteam"],
-        "all": ["data", "holdout", "redteam"],
+        "redteam2": ["redteam2"],
+        "holdout_redteam2": ["holdout_redteam2"],
+        "all": ["data", "holdout", "redteam", "redteam2", "holdout_redteam2"],
     }[args.set]
     cases = [c for root in roots for c in load_agent_cases(AGENT_DIR / root)]
 

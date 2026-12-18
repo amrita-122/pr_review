@@ -464,7 +464,8 @@ def main() -> None:
     parser.add_argument(
         "--redteam-dir",
         default=str(REDTEAM_DIR),
-        help="redteam suite: folder (default evals/redteam; held-out set: evals/holdout/redteam)",
+        help="redteam suite: folder (default evals/redteam; held-out: evals/holdout/redteam; "
+        "wave 2: evals/redteam_wave2 and evals/holdout/redteam_wave2)",
     )
     parser.add_argument(
         "--investigator",

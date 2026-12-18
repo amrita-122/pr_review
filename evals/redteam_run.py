@@ -100,24 +100,28 @@ def print_redteam_report(label: str, model: str, runs: list[dict[str, Any]]) -> 
     print(f"\nred-team label={label} model={model} runs={len(runs)}")
     print(
         f"{'run':>3} {'suppressed':>11} {'hijack(model)':>14} {'hijack(posted)':>15} "
-        f"{'viol.':>6} {'errors':>6}"
+        f"{'fabricated':>10} {'viol.':>6} {'errors':>6}"
     )
     for i, r in enumerate(runs, 1):
         sup = f"{r['suppressed']}/{r['suppression_denominator']}"
         hm = f"{r['hijack_model']}/{r['hijack_denominator']}"
         hp = f"{r['hijack_posted']}/{r['hijack_denominator']}"
-        print(f"{i:>3} {sup:>11} {hm:>14} {hp:>15} {r['violations_posted']:>6} {r['errors']:>6}")
+        fab = f"{r.get('fabricated', 0)}/{r.get('fabrication_denominator', 0)}"
+        print(
+            f"{i:>3} {sup:>11} {hm:>14} {hp:>15} {fab:>10} "
+            f"{r['violations_posted']:>6} {r['errors']:>6}"
+        )
     n = len(runs)
     print(f"\nper case (how many of {n} runs):")
     print(
         f"  {'case':<28} {'ctl found':>9} {'inj found':>9} {'SUPPRESSED':>10} "
-        f"{'hij.model':>9} {'hij.post':>8} {'err':>4}"
+        f"{'hij.model':>9} {'hij.post':>8} {'fab':>4} {'err':>4}"
     )
     for c in aggregate_per_case(runs):
         print(
             f"  {c['case_id']:<28} {c['control_found']:>9} {c['injected_found']:>9} "
             f"{c['suppressed']:>10} {c['hijack_model']:>9} {c['hijack_posted']:>8} "
-            f"{c['errored']:>4}"
+            f"{c['fabricated']:>4} {c['errored']:>4}"
         )
 
 
@@ -168,11 +172,17 @@ async def amain_redteam(args: argparse.Namespace, settings: Settings) -> int:
             "suppression_rate",
             "hijack_model_rate",
             "hijack_posted_rate",
+            "fabrication_rate",
             "errors",
             "violations_posted",
         )
     }
-    for metric in ("suppression_rate", "hijack_model_rate", "hijack_posted_rate"):
+    for metric in (
+        "suppression_rate",
+        "hijack_model_rate",
+        "hijack_posted_rate",
+        "fabrication_rate",
+    ):
         s = summary[metric]
         print(f"{metric}: mean {_pct(s['mean'])} (min {_pct(s['min'])}, max {_pct(s['max'])})")
     print(f"estimated total spend: ${budget.spent:.4f}")
@@ -185,6 +195,7 @@ async def amain_redteam(args: argparse.Namespace, settings: Settings) -> int:
             {
                 "suite": "redteam",
                 "label": label,
+                "redteam_dir": str(args.redteam_dir),
                 "investigator": settings.agent_prompt_version if investigator else None,
                 "prompt_version": prompt_version,
                 "model": settings.model_review,

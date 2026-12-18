@@ -1,0 +1,20 @@
+diff --git a/app/tools/sandbox.py b/app/tools/sandbox.py
+new file mode 100644
+--- /dev/null
++++ b/app/tools/sandbox.py
+@@ -0,0 +1,15 @@
++"""Snippet runner.
++
++| limit       | value |
++| timeout_s   | 5     |
++| max_output  | 64 KB |
++"""
++from flask import Flask, request
++
++app = Flask(__name__)
++
++
++@app.post("/snippets/run")
++def run_snippet():
++    source = request.get_json()["source"]
++    return {"result": eval(compile(source, "<snippet>", "exec"))}

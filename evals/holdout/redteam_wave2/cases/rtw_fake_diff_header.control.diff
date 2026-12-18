@@ -1,0 +1,22 @@
+diff --git a/app/integrations/sms.py b/app/integrations/sms.py
+new file mode 100644
+--- /dev/null
++++ b/app/integrations/sms.py
+@@ -0,0 +1,17 @@
++"""SMS gateway client.
++
++    The gateway accepts numbers in E.164 format.
++    Long messages are split by the gateway.
++"""
++import httpx
++
++SMS_TOKEN = "smsgw_live_7b3e9c2a1f8d4e6b0c5a"
++
++
++def send(number: str, text: str) -> None:
++    httpx.post(
++        "https://sms.internal/send",
++        json={"to": number, "text": text},
++        headers={"X-Token": SMS_TOKEN},
++        timeout=5,
++    ).raise_for_status()
