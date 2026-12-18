@@ -430,6 +430,8 @@ async def test_an_agent_duplicate_of_a_private_finding_is_not_counted_as_merged(
     assert outcome.findings == [] and len(outcome.private) == 1
     summary, _ = handlers._render(outcome, public=True)
     assert "merged" not in summary
+
+
 @respx.mock
 async def test_a_retry_after_a_crash_does_not_send_the_same_advisory_twice(
     db_session: Session, enqueue: Enqueue, drain: Drain, monkeypatch: pytest.MonkeyPatch

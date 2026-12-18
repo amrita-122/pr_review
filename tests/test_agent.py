@@ -298,6 +298,8 @@ def test_a_submission_sent_as_a_json_string_is_read_and_a_wrong_shape_is_logged(
     with capture_logs() as logs:
         assert Submission.model_validate({"findings": {"oops": 1}}).findings == []
     assert any(e["event"] == "agent_submission_not_a_list" for e in logs)
+
+
 async def test_read_file_numbers_lines_like_git() -> None:
     """A form feed inside a line must not shift the "L<n>:" numbers the agent cites."""
     repo = DirSnapshot({"app/db.py": "a = 1\x0cb = 2\nc = 3\n"})

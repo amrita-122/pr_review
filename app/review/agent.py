@@ -376,12 +376,10 @@ def run_tool(
         public = diff_lines.get(parsed.path, frozenset())
         shown = [
             line
-            for number, line in enumerate(text.splitlines(), start=1)
+            for number, line in enumerate(split_lines(text), start=1)
             if parsed.start_line <= number <= last and number not in public
         ]
         if shown:
-        if parsed.path not in diff_paths:
-            shown = split_lines(text)[parsed.start_line - 1 : last]
             ledger.seen.append(_normalise("\n".join(shown)))
             ledger.secrets |= credential_values("\n".join(shown))
     elif isinstance(parsed, ListDirArgs):
