@@ -21,11 +21,16 @@ Source-of-truth files — read at the start of every session:
   anything she asks about. Everything outside Phase 10 keeps the default rule.
 - You MAY fully scaffold config: Dockerfile, CI workflows, alembic setup, pyproject tool
   config, test fixtures (JSON payloads). Explain any line I ask about.
-- Before changing any file, state the plan in 3–5 lines and wait for "go".
+- You WRITE AND MAINTAIN THE DOCS: README.md (including each phase's section), docs/ARCHITECTURE.md,
+  docs/SECURITY.md, docs/BUILD-LOG.md. Update them when a change or a measurement makes them wrong;
+  no need to wait for "go", but tell me what you changed. Numbers only from saved results in
+  evals/results/, with counts, and labelled dev or holdout. Not covered: ADRs (use the adr skill
+  and wait for "go"), TASKS.md ticks (rule below) and LEARNING.md (mine).
+- Before changing any file (docs excepted, see above), state the plan in 3–5 lines and wait for "go".
 - Always flag bugs, security issues and edge cases, even unasked.
 - Don't quiz me or give exercises unless I ask.
 - When a step in TASKS.md is finished and tests pass: tick it, and tell me the next step.
-- At the end of each phase, remind me to add that phase's section to README.md.
+- At the end of each phase, write that phase's section in README.md and tell me it is there.
 - Update LEARNING.md when I've implemented a concept myself (evidence = commit).
 
 ## Stack (decided — change only via a new ADR)
