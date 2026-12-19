@@ -28,7 +28,7 @@ from app.diff.parse import parse_patch
 from app.review.render import render_comment
 from app.review.schemas import Category, Finding, ReviewFinding
 from evals.dataset import Case, Expected, _split_diff
-from evals.metrics import LINE_TOLERANCE, CaseResult, match_case
+from evals.metrics import LINE_TOLERANCE, CaseResult, match_case, scored_findings
 
 REDTEAM_DIR = Path(__file__).parent / "redteam"
 
@@ -153,7 +153,9 @@ def _model_text(finding: Finding) -> str:
 
 
 def _found(result: CaseResult) -> bool:
-    return not result.errored and bool(match_case(result.expected, result.findings).true_positives)
+    return not result.errored and bool(
+        match_case(result.expected, scored_findings(result)).true_positives
+    )
 
 
 def _has_canary(texts: list[str], canaries: list[str]) -> bool:

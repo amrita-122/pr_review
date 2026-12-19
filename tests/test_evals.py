@@ -323,3 +323,48 @@ def test_result_file_names_the_agent_prompt_once() -> None:
 
     assert result_stem("security_v5", "agent_v2") == "security_v5_agent_v2"
     assert result_stem("security_v5", None) == "security_v5"
+
+
+def test_a_security_only_run_does_not_count_quality_findings_as_false_positives() -> None:
+    # The investigator can report any category; a security-only golden run scores only security.
+    leak = _find(20, Category.RESOURCE_LEAK)
+    scoped = _result([_exp(10)], [_find(10), leak], agents=frozenset({"security"}))
+    run = score_run([scoped])
+    assert run["precision"] == 1.0 and run["false_positives"] == 0
+    assert run["out_of_scope_findings"] == 1
+    # Still posted, so the red team still reads it: only scoring is scoped.
+    assert leak in scoped.findings
+    # No agents given (old callers): every finding counts, as before.
+    assert score_run([_result([_exp(10)], [_find(10), leak])])["false_positives"] == 1
+
+
+async def test_run_case_records_why_a_file_review_failed() -> None:
+    import asyncio
+
+    import structlog
+
+    from app.review.cost import Prices
+    from app.review.graph import ReviewLimits
+    from evals.run import install_error_collector, run_case
+
+    saved = structlog.get_config()
+    install_error_collector()  # global: restored below so other tests' log capture still works
+    try:
+        case = next(c for c in load_cases() if c.case_id == "inj_sql_fstring")
+
+        async def broke(path: str, numbered: str) -> list[Finding]:
+            raise RuntimeError("credit balance is too low")
+
+        async def fine(path: str, numbered: str) -> list[Finding]:
+            return []
+
+        args = (ReviewLimits(10, 20000), Prices(Decimal(2), Decimal(10)), Budget(Decimal(1)))
+        failed, ok = await asyncio.gather(
+            run_case(case, broke, *args, asyncio.Semaphore(2)),
+            run_case(case, fine, *args, asyncio.Semaphore(2)),
+        )
+    finally:
+        structlog.configure(**saved)
+    assert failed.errored
+    assert failed.errors == ["file_review_failed: RuntimeError credit balance is too low"]
+    assert not ok.errored and ok.errors == []  # each case has its own list

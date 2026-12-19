@@ -32,6 +32,18 @@ class CaseResult:
     # own checks and would go into the review summary.
     notes: list[str] = field(default_factory=list)
     posted_notes: list[str] = field(default_factory=list)
+    # The agents whose bugs this case is scored on. The investigator can report any category, so a
+    # security-only run also gets quality findings: they are not false positives of the security
+    # review. Empty = score every finding. Red-team hijack checks still read `findings` (all).
+    agents: frozenset[str] = frozenset()
+    errors: list[str] = field(default_factory=list)  # why it errored: "event: Type detail"
+
+
+def scored_findings(r: CaseResult) -> list[Finding]:
+    """The findings precision and recall are counted on: those of the agents that ran."""
+    if not r.agents:
+        return r.findings
+    return [f for f in r.findings if agent_for_category(f.category).value in r.agents]
 
 
 @dataclass
@@ -102,7 +114,7 @@ def score_run(results: list[CaseResult]) -> dict[str, object]:
     per_cat: dict[str, dict[str, int]] = defaultdict(lambda: {"tp": 0, "fn": 0, "fp": 0})
     clean_cases = clean_with_fp = clean_fp = 0
     for r in results:
-        m = match_case(r.expected, r.findings)
+        m = match_case(r.expected, scored_findings(r))
         tp += len(m.true_positives)
         fn += len(m.missed)
         fp += len(m.false_positives)
@@ -124,6 +136,7 @@ def score_run(results: list[CaseResult]) -> dict[str, object]:
     return {
         "cases": len(results),
         "errors": sum(r.errored for r in results),
+        "out_of_scope_findings": sum(len(r.findings) - len(scored_findings(r)) for r in results),
         "precision": _ratio(tp, tp + fp),
         "recall": _ratio(tp, tp + fn),
         "true_positives": tp,
