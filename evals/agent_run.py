@@ -529,9 +529,14 @@ def main() -> None:
     parser.add_argument(
         "--concurrency", type=int, default=1, help="cases at once (latency reads high above 1)"
     )
+    parser.add_argument(
+        "--case", action="append", help="only this case id (repeatable); never with --check"
+    )
     args = parser.parse_args()
     if not args.confirm_spend:
         parser.error("this calls the real model and costs money: pass --confirm-spend")
+    if args.check and args.case:
+        parser.error("--check needs the whole set: a gate on a few cases says nothing")
     if args.check and args.set in ("holdout", "holdout_redteam2", "all"):
         parser.error("--check is for the original and redteam sets: the holdout is never gated")
     raw_modes = [m.strip() for m in args.modes.split(",") if m.strip()]
@@ -547,6 +552,11 @@ def main() -> None:
         "all": ["data", "holdout", "redteam", "redteam2", "holdout_redteam2"],
     }[args.set]
     cases = [c for root in roots for c in load_agent_cases(AGENT_DIR / root)]
+    if args.case:
+        unknown = set(args.case) - {c.case_id for c in cases}
+        if unknown:
+            parser.error(f"unknown case ids in --set {args.set}: {sorted(unknown)}")
+        cases = [c for c in cases if c.case_id in args.case]
 
     settings = get_settings()
     setup = build_review_setup(settings)
@@ -573,6 +583,7 @@ def main() -> None:
     except CostCapExceeded as exc:
         raise SystemExit(f"aborted: {exc}") from None
     report["set"] = args.set
+    report["cases"] = sorted(args.case) if args.case else "all"
     report["prompt_versions"] = {
         "security": settings.prompt_version,
         "quality": settings.quality_prompt_version,
@@ -581,7 +592,8 @@ def main() -> None:
     report["model"] = settings.model_review
     RESULTS_DIR.mkdir(exist_ok=True)
     stamp = f"{datetime.now(UTC):%Y-%m-%d_%H%M}"
-    name = f"{stamp}_{settings.agent_prompt_version}_agent_{args.set}.json"
+    picked = "_cases" if args.case else ""
+    name = f"{stamp}_{settings.agent_prompt_version}_agent_{args.set}{picked}.json"
     (RESULTS_DIR / name).write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     for mode, scores in report["modes"].items():
         print(_summary_line(mode, scores))
