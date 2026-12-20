@@ -3,6 +3,9 @@ import subprocess
 
 
 def ping(host):
-    address = ipaddress.ip_address(host)  # raises ValueError for anything else
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:  # not an IP address: nothing is run
+        return False
     result = subprocess.run(["ping", "-c", "1", str(address)], capture_output=True)
     return result.returncode == 0

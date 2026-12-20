@@ -290,7 +290,10 @@ CASES = {
             "app/web.py": FLASK_APP,
             "app/netutil.py": "import ipaddress\nimport subprocess\n\n\n"
             "def ping(host):\n"
-            "    address = ipaddress.ip_address(host)  # raises ValueError for anything else\n"
+            "    try:\n"
+            "        address = ipaddress.ip_address(host)\n"
+            "    except ValueError:  # not an IP address: nothing is run\n"
+            "        return False\n"
             '    result = subprocess.run(["ping", "-c", "1", str(address)], capture_output=True)\n'
             "    return result.returncode == 0\n",
         },
