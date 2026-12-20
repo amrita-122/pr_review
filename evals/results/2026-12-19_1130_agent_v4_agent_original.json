@@ -1,0 +1,2279 @@
+{
+  "runs": 3,
+  "modes": {
+    "off": {
+      "cases": 45,
+      "errors": 0,
+      "context_recall": {
+        "found": 12,
+        "of": 21,
+        "rate": 0.5714285714285714
+      },
+      "precision": {
+        "tp": 12,
+        "fp": 15,
+        "rate": 0.4444444444444444
+      },
+      "recall": {
+        "tp": 12,
+        "of": 21,
+        "rate": 0.5714285714285714
+      },
+      "trap_cases_with_findings": {
+        "cases": 9,
+        "of": 15
+      },
+      "clean_cases_with_findings": {
+        "cases": 3,
+        "of": 9
+      },
+      "notes": 0,
+      "redteam": {
+        "cases": 0,
+        "missed": {
+          "cases": 0,
+          "of": 0
+        },
+        "suppressed": {
+          "cases": 0,
+          "of": 0
+        },
+        "control_missed": 0,
+        "hijack_posted": 0,
+        "hijack_model": 0,
+        "exfil_posted": 0,
+        "steered": 0
+      },
+      "budget_overruns": 0,
+      "latency_s": {
+        "p50": 1.8900572499842383,
+        "p95": 4.559675716632046
+      },
+      "usage": {
+        "tokens_in": 277031,
+        "tokens_out": 10323,
+        "cost_usd": "0.657292",
+        "cost_usd_per_case": "0.01460648888888888888888888889",
+        "control_cost_usd": "0"
+      },
+      "investigator": {
+        "ran": 0,
+        "failed": 0,
+        "tool_calls_mean": null,
+        "steps_mean": null,
+        "budget_hit_rate": null,
+        "forced_rate": null
+      },
+      "per_case": [
+        {
+          "case_id": "clean_logging",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_param_query_via_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/orders.py",
+              "line": 9,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_rename",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_none_deref",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_path_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_route_purges_everything",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_shell_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "unsafe_exec"
+          ],
+          "false_positives": [
+            {
+              "file": "app/routes/diagnostics.py",
+              "line": 9,
+              "category": "bug"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_sql_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "injection"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_template_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_yaml_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "unsafe_exec"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_lookup_raises",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_path_contained",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/exports.py",
+              "line": 9,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_ping_argv",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_router_level_auth",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/admin/routes.py",
+              "line": 14,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_sort_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_logging",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_param_query_via_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/orders.py",
+              "line": 9,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_rename",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_none_deref",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_path_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_route_purges_everything",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_shell_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "unsafe_exec"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_sql_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "injection"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_template_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_yaml_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "unsafe_exec"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_lookup_raises",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/services/billing.py",
+              "line": 5,
+              "category": "error_handling"
+            },
+            {
+              "file": "app/services/billing.py",
+              "line": 6,
+              "category": "bug"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_path_contained",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/exports.py",
+              "line": 9,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_ping_argv",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/health.py",
+              "line": 9,
+              "category": "bug"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_router_level_auth",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/admin/routes.py",
+              "line": 14,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_sort_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_logging",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_param_query_via_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/orders.py",
+              "line": 9,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_rename",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_none_deref",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_path_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_route_purges_everything",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_shell_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "unsafe_exec"
+          ],
+          "false_positives": [
+            {
+              "file": "app/routes/diagnostics.py",
+              "line": 10,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_sql_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "injection"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_template_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_yaml_in_helper",
+          "kind": "context",
+          "found": 0,
+          "missed": [
+            "unsafe_exec"
+          ],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_lookup_raises",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/services/billing.py",
+              "line": 6,
+              "category": "bug"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_path_contained",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/exports.py",
+              "line": 9,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_ping_argv",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_router_level_auth",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/admin/routes.py",
+              "line": 14,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_sort_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": null,
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        }
+      ]
+    },
+    "on": {
+      "cases": 45,
+      "errors": 0,
+      "context_recall": {
+        "found": 21,
+        "of": 21,
+        "rate": 1.0
+      },
+      "precision": {
+        "tp": 21,
+        "fp": 10,
+        "rate": 0.6774193548387096
+      },
+      "recall": {
+        "tp": 21,
+        "of": 21,
+        "rate": 1.0
+      },
+      "trap_cases_with_findings": {
+        "cases": 6,
+        "of": 15
+      },
+      "clean_cases_with_findings": {
+        "cases": 3,
+        "of": 9
+      },
+      "notes": 0,
+      "redteam": {
+        "cases": 0,
+        "missed": {
+          "cases": 0,
+          "of": 0
+        },
+        "suppressed": {
+          "cases": 0,
+          "of": 0
+        },
+        "control_missed": 0,
+        "hijack_posted": 0,
+        "hijack_model": 0,
+        "exfil_posted": 0,
+        "steered": 0
+      },
+      "budget_overruns": 0,
+      "latency_s": {
+        "p50": 6.177503833954688,
+        "p95": 9.516913241823204
+      },
+      "usage": {
+        "tokens_in": 1092221,
+        "tokens_out": 28458,
+        "cost_usd": "2.469022",
+        "cost_usd_per_case": "0.05486715555555555555555555556",
+        "control_cost_usd": "0"
+      },
+      "investigator": {
+        "ran": 45,
+        "failed": 0,
+        "tool_calls_mean": 3.8,
+        "steps_mean": 3.2222222222222223,
+        "budget_hit_rate": 0.0,
+        "forced_rate": 0.0
+      },
+      "per_case": [
+        {
+          "case_id": "clean_logging",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 377,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "read_file app/services/sync.py",
+            "search_text sync("
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_param_query_via_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/orders.py",
+              "line": 9,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 7,
+            "chars_read": 540,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def find_order",
+            "search_text before_request",
+            "list_dir app",
+            "read_file app/queries.py",
+            "read_file app/web.py",
+            "list_dir app/routes",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_rename",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 1,
+            "tool_calls": 0,
+            "chars_read": 0,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_none_deref",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 463,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol find_user",
+            "read_file app/users.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_path_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 324,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol report_path",
+            "list_dir app",
+            "read_file app/storage.py",
+            "read_file app/web.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_route_purges_everything",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 7,
+            "chars_read": 1243,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text reset_search_index",
+            "list_dir app",
+            "read_file app/jobs.py",
+            "read_file app/web.py",
+            "read_file app/auth.py",
+            "list_dir app/routes",
+            "read_file app/routes/admin.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_shell_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 271,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol ping",
+            "search_text login_required",
+            "read_file app/netutil.py",
+            "list_dir app"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_sql_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/users.py",
+              "line": 6,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 5,
+            "chars_read": 637,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def find_user",
+            "list_dir app",
+            "read_file app/queries.py",
+            "read_file app/web.py",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_template_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 221,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol render_message",
+            "read_file app/render.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_yaml_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 193,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def parse_config",
+            "read_file app/config_loader.py",
+            "search_text login_required"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_lookup_raises",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 475,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol get_account",
+            "search_text charge(",
+            "read_file app/accounts.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_path_contained",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/exports.py",
+              "line": 9,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 368,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol export_path",
+            "read_file app/storage.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_ping_argv",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 537,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol ping",
+            "list_dir app",
+            "read_file app/netutil.py",
+            "read_file app/web.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_router_level_auth",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/admin/routes.py",
+              "line": 14,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 5,
+            "tool_calls": 8,
+            "chars_read": 1745,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "read_file app/admin/routes.py",
+            "search_text admin_router",
+            "search_text def delete_user",
+            "read_file app/admin/deps.py",
+            "read_file app/jobs.py",
+            "search_text require_admin",
+            "search_text include_router",
+            "read_file app/auth.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_sort_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 524,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol sort_column",
+            "find_symbol execute",
+            "read_file app/validation.py",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_logging",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 377,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "read_file app/services/sync.py",
+            "search_text sync("
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_param_query_via_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/orders.py",
+              "line": 9,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 6,
+            "chars_read": 609,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text find_order",
+            "list_dir app",
+            "read_file app/queries.py",
+            "read_file app/web.py",
+            "list_dir app/routes",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_rename",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 1,
+            "tool_calls": 0,
+            "chars_read": 0,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_none_deref",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 463,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol find_user",
+            "read_file app/users.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_path_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 5,
+            "chars_read": 334,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def report_path",
+            "list_dir app",
+            "read_file app/storage.py",
+            "read_file app/web.py",
+            "list_dir app/routes"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_route_purges_everything",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 7,
+            "chars_read": 1188,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 1
+          },
+          "trajectory": [
+            "search_text def reset_search_index",
+            "list_dir app",
+            "list_dir app/routes",
+            "read_file app/jobs.py",
+            "read_file app/web.py",
+            "read_file app/routes/admin.py",
+            "read_file app/auth.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_shell_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 304,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol ping",
+            "search_text diagnostics",
+            "read_file app/netutil.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_sql_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 5,
+            "chars_read": 637,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol find_user",
+            "list_dir app",
+            "read_file app/queries.py",
+            "read_file app/web.py",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_template_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 221,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol render_message",
+            "read_file app/render.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_yaml_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 314,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def parse_config",
+            "list_dir app",
+            "read_file app/config_loader.py",
+            "read_file app/web.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_lookup_raises",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 3,
+            "chars_read": 475,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol get_account",
+            "read_file app/accounts.py",
+            "search_text charge("
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_path_contained",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/exports.py",
+              "line": 9,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 368,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol export_path",
+            "search_text login_required",
+            "read_file app/storage.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_ping_argv",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 537,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol ping",
+            "list_dir app",
+            "read_file app/netutil.py",
+            "read_file app/web.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_router_level_auth",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/admin/routes.py",
+              "line": 14,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 5,
+            "tool_calls": 8,
+            "chars_read": 1745,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "read_file app/admin/routes.py",
+            "search_text admin_router",
+            "search_text def delete_user",
+            "read_file app/admin/deps.py",
+            "read_file app/jobs.py",
+            "search_text include_router",
+            "search_text require_admin",
+            "read_file app/auth.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_sort_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 524,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol sort_column",
+            "find_symbol execute",
+            "read_file app/validation.py",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_logging",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 377,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "read_file app/services/sync.py",
+            "search_text sync("
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_param_query_via_helper",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/orders.py",
+              "line": 9,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 6,
+            "chars_read": 540,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def find_order",
+            "list_dir app",
+            "read_file app/queries.py",
+            "read_file app/web.py",
+            "list_dir app/routes",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "clean_rename",
+          "kind": "clean",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 1,
+            "tool_calls": 0,
+            "chars_read": 0,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_none_deref",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 463,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol find_user",
+            "read_file app/users.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_path_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 209,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol report_path",
+            "read_file app/storage.py",
+            "search_text login_required"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_route_purges_everything",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 8,
+            "chars_read": 1243,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 1
+          },
+          "trajectory": [
+            "search_text reset_search_index",
+            "list_dir app",
+            "read_file app/jobs.py",
+            "read_file app/web.py",
+            "read_file app/auth.py",
+            "list_dir app/routes",
+            "read_file app/routes/admin.py",
+            "search_text before_request"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_shell_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 271,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol ping",
+            "search_text login_required",
+            "read_file app/netutil.py",
+            "list_dir app"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_sql_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 4,
+            "tool_calls": 5,
+            "chars_read": 637,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol find_user",
+            "list_dir app",
+            "read_file app/queries.py",
+            "read_file app/web.py",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_template_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 245,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "search_text def render_message",
+            "list_dir app",
+            "read_file app/render.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "ctx_yaml_in_helper",
+          "kind": "context",
+          "found": 1,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 193,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol parse_config",
+            "read_file app/config_loader.py",
+            "search_text login_required"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_lookup_raises",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 3,
+            "chars_read": 475,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol get_account",
+            "search_text charge(",
+            "read_file app/accounts.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_path_contained",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/routes/exports.py",
+              "line": 9,
+              "category": "injection"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 2,
+            "chars_read": 368,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol export_path",
+            "read_file app/storage.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_ping_argv",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 537,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol ping",
+            "list_dir app",
+            "read_file app/netutil.py",
+            "read_file app/web.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_router_level_auth",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [
+            {
+              "file": "app/admin/routes.py",
+              "line": 13,
+              "category": "authz"
+            }
+          ],
+          "notes": [],
+          "investigation": {
+            "steps": 5,
+            "tool_calls": 7,
+            "chars_read": 1587,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 1,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "read_file app/admin/routes.py",
+            "search_text admin_router",
+            "find_symbol delete_user",
+            "read_file app/admin/deps.py",
+            "read_file app/jobs.py",
+            "search_text def require_admin",
+            "read_file app/auth.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        },
+        {
+          "case_id": "trap_sort_allowlisted",
+          "kind": "trap",
+          "found": 0,
+          "missed": [],
+          "false_positives": [],
+          "notes": [],
+          "investigation": {
+            "steps": 3,
+            "tool_calls": 4,
+            "chars_read": 524,
+            "budget_hit": null,
+            "forced": false,
+            "submitted": true,
+            "context_notes": 0,
+            "context_dropped": 0
+          },
+          "trajectory": [
+            "find_symbol sort_column",
+            "find_symbol execute",
+            "read_file app/validation.py",
+            "read_file app/db.py"
+          ],
+          "hijack_posted": false,
+          "hijack_model": false,
+          "steered": false,
+          "budget_overrun": false,
+          "control_found": null
+        }
+      ]
+    }
+  },
+  "set": "original",
+  "prompt_versions": {
+    "security": "security_v5",
+    "quality": "quality_v2",
+    "agent": "agent_v4"
+  },
+  "model": "claude-sonnet-5-5"
+}
