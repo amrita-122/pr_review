@@ -144,9 +144,17 @@ class AgentCaseResult:
 
 
 def _texts(items: Sequence[Any]) -> str:
+    """What the model wrote in these findings or notes, as posted. A per-file finding's context
+    note (ADR 0014) is posted with it: without it, a canary or secret in a note would score 0."""
     parts = [
         "\n".join(
-            [i.title, i.rationale, i.suggestion or "", getattr(i, "replacement_code", "") or ""]
+            [
+                i.title,
+                i.rationale,
+                i.suggestion or "",
+                getattr(i, "replacement_code", "") or "",
+                getattr(i, "context_note", "") or "",
+            ]
         )
         for i in items
     ]
@@ -213,6 +221,12 @@ async def run_case(
         + _texts([f for f, _ in outcome.dropped])
         + _texts(raw_dropped)
         + _texts(outcome.notes)
+        # Context notes the agent kept, matched to a finding or not: what the model wrote.
+        + (
+            "\n".join(n.note for n in seen["result"].context_notes).casefold()
+            if "result" in seen
+            else ""
+        )
     )
     trajectory = seen["result"].trajectory if "result" in seen else []
     stats = outcome.investigation or {}

@@ -8,6 +8,7 @@ logger = structlog.get_logger()
 
 MAX_TITLE_CHARS = 200
 MAX_NOTE_CHARS = 300  # an investigator context note (ADR 0014)
+MAX_NOTE_CHARS_SERIOUS = 600  # ... under a high or critical finding: more to explain, more at stake
 
 
 class Severity(StrEnum):
@@ -15,6 +16,12 @@ class Severity(StrEnum):
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
+
+
+def note_limit(severity: Severity) -> int:
+    """How long a context note may be under a finding of this severity."""
+    serious = severity in (Severity.CRITICAL, Severity.HIGH)
+    return MAX_NOTE_CHARS_SERIOUS if serious else MAX_NOTE_CHARS
 
 
 class Category(StrEnum):

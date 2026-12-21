@@ -53,7 +53,7 @@ from app.review.llm import (
 from app.review.repo import RepoReader
 from app.review.sanitize import strip_invisible
 from app.review.schemas import (
-    MAX_NOTE_CHARS,
+    MAX_NOTE_CHARS_SERIOUS,
     MAX_TITLE_CHARS,
     Category,
     Finding,
@@ -152,7 +152,7 @@ class ContextNote(BaseModel):
     line: int = Field(ge=1, description="New-file line number of the added line it is about.")
     note: str = Field(
         min_length=1,
-        max_length=MAX_NOTE_CHARS,
+        max_length=MAX_NOTE_CHARS_SERIOUS,
         description="One or two sentences: what you read and where, in your own words.",
     )
 

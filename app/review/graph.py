@@ -20,7 +20,7 @@ from app.review.dedupe import KnownFinding, drop_repeats
 from app.review.llm import Reviewer, reviewer_key
 from app.review.policy import note_violation
 from app.review.repo import RepoReader
-from app.review.schemas import Agent, Finding, ReviewFinding, Severity
+from app.review.schemas import Agent, Finding, ReviewFinding, Severity, note_limit
 from app.review.secrets_scan import scan_secrets
 from app.review.triage import Risk, Triager, rule_risk
 from app.review.validate import Dropped, partition_findings
@@ -250,7 +250,9 @@ def attach_context_notes(
 ) -> tuple[list[Finding], int]:
     """ADR 0014: put investigator notes on per-file findings on the same file whose lines are within
     NOTE_DISTANCE. Closest pairs are matched first; each note and each finding is used at most
-    once, and a note that matches nothing is not shown. The finding is otherwise unchanged. Notes
+    once, and a note that matches nothing is not shown. A note joins only a finding whose severity
+    allows its length (300 characters, 600 under a high or critical finding: `note_limit`). The
+    finding is otherwise unchanged. Notes
     are checked against the output policy here, the last point before they join a finding.
     -> (findings, how many notes were attached)."""
     pairs: list[tuple[int, int, int]] = []  # (distance, note index, finding index)
@@ -263,6 +265,7 @@ def attach_context_notes(
                 not isinstance(finding, ReviewFinding)
                 or finding.side != "RIGHT"
                 or finding.file_path != path
+                or len(text) > note_limit(finding.severity)  # 300, or 600 under high/critical
             ):
                 continue
             start = finding.start_line if finding.start_line is not None else finding.line

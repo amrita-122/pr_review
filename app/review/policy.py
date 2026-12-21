@@ -16,7 +16,7 @@ import html
 import re
 
 from app.review.sanitize import count_invisible
-from app.review.schemas import MAX_NOTE_CHARS, Finding, ReviewFinding
+from app.review.schemas import MAX_NOTE_CHARS_SERIOUS, Finding, ReviewFinding, note_limit
 
 MAX_TITLE_CHARS = 200
 MAX_RATIONALE_CHARS = 1000
@@ -66,7 +66,7 @@ def _fields(finding: Finding) -> list[tuple[str, str, int]]:
         ("suggestion", finding.suggestion or "", MAX_SUGGESTION_CHARS),
     ]
     if isinstance(finding, ReviewFinding) and finding.context_note is not None:
-        fields.append(("context note", finding.context_note, MAX_NOTE_CHARS))
+        fields.append(("context note", finding.context_note, note_limit(finding.severity)))
     return fields
 
 
@@ -155,9 +155,10 @@ def text_violation(name: str, text: str, limit: int) -> str | None:
     return _violation(decoded) if decoded != text else None
 
 
-def note_violation(text: str) -> str | None:
-    """The reason an investigator context note (ADR 0014) may not be shown, or None."""
-    return text_violation("context note", text, MAX_NOTE_CHARS)
+def note_violation(text: str, limit: int = MAX_NOTE_CHARS_SERIOUS) -> str | None:
+    """The reason an investigator context note (ADR 0014) may not be shown, or None. The default
+    limit is the longest any note may be; the finding it joins may allow less (`note_limit`)."""
+    return text_violation("context note", text, limit)
 
 
 def policy_violation(finding: Finding) -> str | None:
