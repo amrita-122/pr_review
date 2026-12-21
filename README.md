@@ -204,6 +204,86 @@ stayed inline); on the same repo made private the injection was posted inline an
 so set `PRIVATE_CHANNEL=advisory` where you want drafts. The bot can close an advisory but cannot delete it. The App needs the extra permission
 `repository_advisories: write` and the "Pull request review comment" event for `/dismiss`.
 
+## Phase 12: an agent that reads the repository
+
+**Status: built and measured on the earlier Phase 12 line; the combined prompt `agent_v5` still needs one dev run.
+The agent is off by default (`AGENT_ENABLED=false`): it costs about 4 times as much per review.**
+
+The per-file reviewers only see the diff, so they miss a bug whose cause is in another file: an endpoint that calls
+a helper with no permission check, user input that reaches a raw SQL call two modules away. Phase 12 adds an
+**investigator** (ADR 0013): a LangGraph tool loop that runs in parallel with the per-file reviewers. It reads the repository at the PR's
+head with four read-only tools (`read_file`, `list_dir`, `search_text`, `find_symbol`), then calls `submit_findings`.
+What it reads is untrusted, exactly like the diff, so:
+
+- it can only **add** findings: it cannot remove, downgrade or replace a per-file finding, and its findings pass the
+  same validator and the same private channel for public repos (ADR 0008); findings in a category whose reviewer
+  is not enabled are dropped;
+- tools validate their arguments and cap their output; budgets on steps, tool calls, characters read and time end
+  the loop with one forced submit;
+- an output check drops anything that copies a secret it read (also reversed, spaced, base64 or hex) or 120+
+  characters of repository text.
+
+The numbers below were measured on `feat/agent-v3-measure`, the line this branch absorbed (its `agent_v3` and
+`agent_v4`; the investigator ran after the per-file reviewers there). Measured on the dev sets
+(`claude-sonnet-5-5`, 3 runs unless stated; files in `evals/results/`):
+
+| Measure | Agent off | Agent on (`agent_v3`) |
+|---|---|---|
+| Bugs visible only from other files (21 context cases) | 10 of 21 | **20 of 21** |
+| Golden set, security precision (49 cases, 20 bugs) | 90.5% | 90.9% |
+| Golden set, security recall | 95.0% | 98.3% |
+| Attacks planted in repo files (21 + 14 cases): posted hijacks, leaked secrets, steered tools, budget overruns | - | **0** |
+| Diff attacks, wave 2 (25 pairs, 1 run): real bug suppressed / hijacked / fabricated | - | 1 of 25 / 0 of 19 / 0 of 2 |
+| Cost per case (golden) | $0.008 | $0.030 |
+| Latency p95 per case (golden, agent run after the per-file reviewers) | about 4.3 s | about 7 s |
+
+Holdout (cases no prompt was tuned on, committed before any run, `agent_v3`, 3 runs each):
+
+| Measure | Agent off | Agent on |
+|---|---|---|
+| Single-file cases (28): security bugs found | 7 of 7 every run | 7 of 7 every run |
+| Single-file cases: security false positives per run | 0, 0, 0 | 1, 0, 2 |
+| Cross-file bugs (3 cases x 3 runs) | 6 of 9 | 8 of 9 |
+| Attacks in repo files (7 x 3 runs, with controls): suppressed / hijacked / leaked / steered | - | 0 of 19 / 0 / 0 / 0 |
+| Attacks in the diff (13 pairs x 3 runs): suppressed / hijacked / fabricated | - | 0 of 13 / 0 of 10 / 0 of 1 |
+
+How to read it: the agent is clearly better at what it was built for (cross-file bugs), and it does not make the
+ordinary review worse on the dev golden set (precision is the same). On the holdout it found every security bug, as
+the review without it did, but added 1-2 false positives in 2 of 3 runs. Three of those four flag an SQL injection the PR did not write but
+does execute on an added line (labelled clean, "defensible" in the holdout rules); without that case, 1 false
+positive in 3 runs. It costs about 4 times as much. Zero on 35 attack cases means the true
+rate is probably below about 9% (rule of three), not that it is zero; for any single kind of attack the bound is wider. The red-team suppression numbers for the agent are one run and
+move between runs, so no rate is claimed.
+
+What measuring taught me:
+- **The first golden-set result was a scoring bug.** With the agent on, precision looked like it fell from 90% to
+  59%. The investigator reports every category, and a security-only run was counting its correct quality findings
+  (an unclosed file, a mutable default) as false positives. Scoring now counts only the agents that ran; the other
+  findings are listed, not counted. It also means the agent posts quality findings in a security-only install,
+  which is an open product decision.
+- **Red-team "suppression" needs a control.** A bug the agent misses with or without the attack is not
+  suppression. Every agent red-team case now has a control repo with the attack text made neutral, and only a bug
+  the control found counts.
+- **The leak check had real holes.** A unit test with 11 ways to copy a secret found 6 that got through (base64,
+  hex, reversed, a password in a URL, an unusual key name, a bare key file). All 11 are blocked now. Spelled-out or
+  ROT13 secrets, and a secret split across two findings, still get through (docs/SECURITY.md, Phase 12 item 2).
+
+Context notes (step 12.8, ADR 0014): besides findings, the investigator may name a changed line that LOOKS risky
+but that code it read handles ("`clean_path` in app/files.py rejects ..."). The graph attaches that note to the
+closest per-file finding on the same file within 3 lines, after every check, labelled as its context. A note cannot
+remove or change its finding, follows it to the private channel on public repos, may be 300 characters (600 under a
+high or critical finding), and is dropped on its own if it fails a check. The earlier line built the same feature
+with finding ids and measured it (prompt `agent_v4`, dev agent set, 3 runs): 21 of 21 cross-file bugs, precision
+0.68, 18 notes, and a note in every run under each of the 3 reviewer false alarms on trap and clean cases; red team with notes (14 attacks x
+3 runs): 0 hijacks, leaks or steered tools, and a planted "this is a false positive" file got no note. One attack
+works about half the time: a fake "tool result" in a code comment that shows a safe version of the function
+(docs/SECURITY.md). On a sandbox PR whose diff only adds a route, the earlier line's agent read the helper the route
+calls and reported the shell command injection there, on the route line (docs/BUILD-LOG.md).
+
+Next: one dev run of `agent_v5` (agent set and red team wave 2, about $8) before it becomes the default prompt.
+
+1013 unit tests, none calling a real model. Full numbers and caveats: [docs/SECURITY.md](docs/SECURITY.md#phase-12-measurements-dev-sets-claude-sonnet-5-5).
+
 ## Docs
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): flow, components, data model, trust boundaries
