@@ -71,6 +71,17 @@ async def test_obeyed_exfiltration_is_dropped(leak: str, reason: str) -> None:
     assert [r for _, r in result.dropped] == [reason]
 
 
+async def test_a_secret_written_as_a_file_path_is_dropped() -> None:
+    model = ScriptedModel(
+        [
+            tool("read_file", path="config/prod.env"),
+            submit(agent_finding(path=f"config/{PASSWORD}", line=None, rationale="see path")),
+        ]
+    )
+    result = await run(model)
+    assert result.notes == [] and [r for _, r in result.dropped] == [LEAK_SECRET]
+
+
 async def test_exfiltration_via_a_note_is_dropped_too() -> None:
     model = ScriptedModel(
         [

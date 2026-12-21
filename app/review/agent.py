@@ -701,7 +701,10 @@ def _split(
             suggestion=item.suggestion,
             agent=agent_for_category(item.category),  # set by us, never by the model
         )
-        text = "\n".join(filter(None, [item.title, item.rationale, item.suggestion]))
+        # A path that is not a changed file is free model text (and posted in the summary as a
+        # note): a secret could be written there too.
+        path = None if item.file_path in changed else item.file_path
+        text = "\n".join(filter(None, [item.title, item.rationale, item.suggestion, path]))
         problem = output_problem(text, seen, diff_text, frozenset(ledger.secrets))
         if problem is None and index >= max_findings:
             problem = "over investigator cap"

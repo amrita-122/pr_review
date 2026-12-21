@@ -221,7 +221,9 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
         return {
             "agent_findings": result.findings,
             "agent_notes": result.notes,
-            "agent_dropped": [_withhold(f, reason) for f, reason in result.dropped],
+            "agent_dropped": [
+                _withhold(f, reason, state["to_review"]) for f, reason in result.dropped
+            ],
             "agent_context": [(n.file_path, n.line, n.note) for n in result.context_notes],
             "investigation": {
                 "steps": result.steps,
@@ -236,13 +238,19 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
     return investigate
 
 
-def _withhold(finding: Finding, reason: str) -> Dropped:
+WITHHELD = "(text withheld)"
+
+
+def _withhold(finding: Finding, reason: str, changed: Mapping[str, object]) -> Dropped:
     """A finding dropped as a possible leak keeps its place and reason, never its text: graph state
-    goes to the checkpoint and dropped findings to the database (the text may hold a secret)."""
+    goes to the checkpoint and dropped findings to the database (the text may hold a secret). A
+    path that is not a changed file is model text too, so it is withheld as well."""
     if reason not in (LEAK_SECRET, LEAK_COPY):
         return finding, reason
-    blank = {"title": "(text withheld)", "rationale": "(text withheld)", "suggestion": None}
-    return finding.model_copy(update={**blank, "replacement_code": None}), reason
+    blank = {"title": WITHHELD, "rationale": WITHHELD, "suggestion": None, "replacement_code": None}
+    if finding.file_path not in changed:
+        blank["file_path"] = WITHHELD
+    return finding.model_copy(update=blank), reason
 
 
 def attach_context_notes(
