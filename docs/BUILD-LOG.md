@@ -331,3 +331,32 @@ defects in the example code, so the old 35% quality precision was label error (a
 (3) the red team (10 new channels) and the architecture set both scored at the ceiling, so they catch regressions but
 cannot show improvement; (4) the eval cost estimates in the README were guesses (red team about $2.40, not $0.15).
 Still open: 10.32b (dependency advisory check, needs OSV and an ADR).
+
+## Phase 12 — Agentic investigator (2026-12-02 to 2026-12-21)
+
+What works now: with `AGENT_ENABLED=true`, a review also runs an investigator (ADR 0013): a LangGraph tool loop, in
+parallel with the per-file reviewers, that reads the repository at the PR's head (tarball snapshot in memory) with
+four read-only tools. It adds findings, and context notes that join per-file findings on nearby lines (ADR 0014);
+it can never remove, downgrade or change one. Off by default; default prompt `agent_v2` until `agent_v5` is measured.
+
+Two lines, one branch: 12.6-12.8 were built twice, here (location-matched notes, 2026-12-04) and on
+`feat/agent-v3-measure` (finding-id notes, measured, 2026-12-18 to 2026-12-20). On 2026-12-21 the second line was
+carried onto this one, keeping this branch's notes design: its eval fixes (scoring only the agents that ran,
+control repos for red-team suppression, saved error causes, `--case`), the stronger leak check, red-team wave 2,
+the gate limits, the results, the 600-character notes under serious findings, and `agent_v5` (this branch's v3 plus
+the earlier line's measured rules). Two gaps here were found and fixed on the way: the agent red team did not read
+context notes (a canary in a note scored 0), and a secret written as a finding's file path passed the output check
+and was stored.
+
+Checked on the sandbox (2026-12-20, earlier line's code, local web service and worker, real GitHub, private repo):
+`main` has `reports/builder.py`, which runs `./bin/report {name}` with `shell=True`; PR #24 adds only a `/reports`
+route passing `request.args["name"]` to it. The bot read `builder.py` (one tool call) and posted a critical inline
+comment on the added route line naming `reports/builder.py` and `shell=True`, a bug the diff alone does not show.
+About $0.04. Seen on the way, both by design: with `/confirm` on, the critical finding was held, and the PR
+author's own `/confirm` was refused (`confirm_ignored: author`). The App's webhook points at the AWS deployment,
+which was down, so events were replayed to the local bot from the App's delivery log, signed with the webhook
+secret. Not repeated on this branch's code yet.
+
+Measured: README Phase 12 and docs/SECURITY.md, "Phase 12 measurements" (all on the earlier line).
+Known limits: docs/SECURITY.md, Phase 12 residual risks 1-13.
+
