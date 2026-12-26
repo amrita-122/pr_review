@@ -91,10 +91,9 @@ More detail, the data model and trust boundaries: [docs/ARCHITECTURE.md](docs/AR
 - **Oversize files are skipped, not reviewed** (over 20k characters); the summary lists them.
 - **Injection attempts are ignored silently** since prompt v4. Model-level injection is never zero; the
   layers only bound the damage to a vetted comment.
-- **No per-author rate limit.** A push storm is bounded by superseding older runs, not by a quota.
+- **Spend limits are off by default.** `MAX_RUNS_PER_AUTHOR_PER_HOUR` and `MAX_COST_PER_DAY_USD` exist but
+  default to 0 (no limit). Set both on any repo where strangers can open pull requests.
 - **Triage savings** are unmeasured for PRs with many large docs or test files.
-- **Known bugs, fixed in Phase 10** (see TASKS.md): a late webhook can lose the newest review; a review can say
-  "No findings." when files failed; closed PRs and drafts are not handled; old comments are never corrected.
 
 Full list: [docs/SECURITY.md](docs/SECURITY.md#residual-risks).
 
