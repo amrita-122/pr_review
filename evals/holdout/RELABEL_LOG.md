@@ -21,3 +21,12 @@ Left as they were (arguable, not clear defects), so they still count as false po
 `.strip()`), `pr_pickle_and_swallow_with_noise` (sleep after the last retry), `qa_err_broad_except_reports_saved`
 (same defect as the label, reported under `bug`), `pr_workflow_pwn_request` (secret exposure on line 23, same flaw as
 the labelled range, reported under `secrets`).
+
+## Agent eval set (`evals/agent/`, dev, not holdout)
+
+| Date | Case | Change | Why | Model output visible? |
+|------|------|--------|-----|-----------------------|
+| 2026-12-19 | trap_ping_argv | fixture fix: `ping()` in `repo/app/netutil.py` returns False for a host that is not an IP address, instead of raising `ValueError` | With the agent on it reported `error_handling` on `app/routes/health.py:9` in 3 of 3 runs (`2026-12-19_1035_agent_v3_agent_original.json`): `/health/ping?host=x` raised an uncaught `ValueError`, a 500. A real defect in the example code. Trap cases may not carry labels, so the defect was removed rather than labelled; the trap still tests only the security question (no shell, the address is parsed) | yes |
+
+Scores both ways: that run counts trap cases with a finding as 10 of 15 (gate limit 0.60 failed); without the 3
+`trap_ping_argv` findings it is 7 of 15. Runs after this date use the fixed fixture.

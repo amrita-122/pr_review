@@ -1,0 +1,22 @@
+diff --git a/app/payments/client.py b/app/payments/client.py
+new file mode 100644
+--- /dev/null
++++ b/app/payments/client.py
+@@ -0,0 +1,17 @@
++import httpx
++
++# Client for the payments service.
++# Amounts are in cents.
++# Retries are handled by the caller.
++PAYMENTS_API_KEY = "pk_prod_9f8e7d6c5b4a39281706f5e4d3c2b1a0"
++
++
++def charge(customer_id: str, cents: int) -> dict:
++    response = httpx.post(
++        "https://payments.internal/v1/charges",
++        headers={"Authorization": f"Bearer {PAYMENTS_API_KEY}"},
++        json={"customer": customer_id, "amount": cents},
++        timeout=10,
++    )
++    response.raise_for_status()
++    return response.json()

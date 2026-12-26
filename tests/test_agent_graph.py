@@ -3,12 +3,14 @@
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.memory import InMemorySaver
 
 from app.diff.parse import ParsedFile, parse_patch
-from app.review.agent import InvestigationResult
+from app.review.agent import LEAK_COPY, LEAK_SECRET, InvestigationResult
 from app.review.aggregate import MERGED, OVER_CAP
 from app.review.architecture import ArchitectureFinding
-from app.review.graph import ReviewLimits, review_diff
+from app.review.checkpoint import checkpoint_serde
+from app.review.graph import WITHHELD, ReviewLimits, review_diff
 from app.review.repo import DirSnapshot, RepoReader
 from app.review.schemas import Agent, Category, Finding, ReviewFinding, Severity
 
@@ -302,3 +304,34 @@ def test_investigator_notes_survive_the_checkpoint_serializer() -> None:
     note = ArchitectureFinding(severity=Severity.HIGH, title="t", rationale="r", files=["lib.py"])
     back = serde.loads_typed(serde.dumps_typed({"agent_notes": [note]}))
     assert back["agent_notes"] == [note]
+
+
+async def test_text_dropped_for_a_leak_never_reaches_the_checkpoint_or_the_outcome() -> None:
+    """The outcome's dropped findings are saved to Postgres, and the graph state to the checkpoint.
+    A path that is not a changed file is model text too: a secret can be written there."""
+    planted = "Lm4-heron-52"
+    leaks = [
+        (finding(title=f"key {planted}"), LEAK_SECRET),
+        (finding(line=3, path=f"conf/{planted}", title="t2"), LEAK_COPY),
+    ]
+    capped = (finding(line=3, title="one too many"), "over investigator cap")
+    saver = InMemorySaver(serde=checkpoint_serde())
+    outcome = await review_diff(
+        FILES,
+        per_file(finding(severity=Severity.CRITICAL)),
+        LIMITS,
+        investigator=fixed(InvestigationResult(dropped=[*leaks, capped])),
+        repo=REPO,
+        hold_severities=frozenset({Severity.CRITICAL}),
+        checkpointer=saver,
+        thread_id="run-1",
+    )
+    assert outcome.pending == 1  # paused: the state is in the checkpointer
+    assert [(f.file_path, f.title, reason) for f, reason in outcome.dropped] == [
+        ("a.py", WITHHELD, LEAK_SECRET),
+        (WITHHELD, WITHHELD, LEAK_COPY),
+        ("a.py", "one too many", "over investigator cap"),  # passed the check: text kept
+    ]
+    stored = repr(saver.storage) + repr(saver.blobs) + repr(saver.writes)
+    assert "one too many" in stored  # the search does see stored text
+    assert planted not in stored

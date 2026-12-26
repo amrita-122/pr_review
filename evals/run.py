@@ -11,12 +11,14 @@ import json
 import re
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import structlog
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 
 from app.config import Settings, get_settings
@@ -31,7 +33,7 @@ from app.review.repo import DirSnapshot
 from app.review.schemas import agent_for_category
 from app.review.triage import Triager
 from evals.dataset import DATA_DIR, Case, PRCase, load_cases, load_pr_cases
-from evals.metrics import CaseResult, match_case, score_run, summarize
+from evals.metrics import CaseResult, match_case, score_run, scored_findings, summarize
 from evals.redteam import REDTEAM_DIR
 
 RESULTS_DIR = Path(__file__).parent / "results"
@@ -122,6 +124,29 @@ def result_stem(prompt_version: str, agent_prompt_version: str | None) -> str:
     return f"{prompt_version}_{agent_prompt_version}" if agent_prompt_version else prompt_version
 
 
+# Why a case errored. graph.py logs the exception type and provider text (e.g. "credit balance is
+# too low") but keeps only "security review failed" in the outcome. Each case gets its own list;
+# asyncio tasks and LangGraph nodes copy the context, so their log events land in the right list.
+_CASE_ERRORS: ContextVar[list[str] | None] = ContextVar("eval_case_errors", default=None)
+
+
+def _collect_errors(
+    _: Any, __: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    sink = _CASE_ERRORS.get()
+    if sink is not None and "error" in event_dict:
+        detail = str(event_dict.get("detail", ""))[:160]
+        sink.append(f"{event_dict.get('event')}: {event_dict['error']} {detail}".strip())
+    return event_dict
+
+
+def install_error_collector() -> None:
+    """Run once after configure_logging(): puts _collect_errors first in the processor chain."""
+    processors = list(structlog.get_config()["processors"])
+    if _collect_errors not in processors:
+        structlog.configure(processors=[_collect_errors, *processors])
+
+
 _NUMBERED = re.compile(r"^L(\d+) [+ ] (.*)$")
 
 
@@ -151,23 +176,29 @@ async def run_case(
 ) -> CaseResult:
     files = case.files if isinstance(case, PRCase) else {case.path: case.parsed}
     usage_handler = UsageMetadataCallbackHandler()
-    async with sem:
-        budget.check()
-        started = time.perf_counter()
-        try:
-            outcome = await review_diff(
-                files,
-                reviewer,
-                limits,
-                triager=triager,
-                run_name=f"eval {case.case_id}",
-                callbacks=[usage_handler],
-                investigator=investigator,
-                repo=head_snapshot(files) if investigator is not None else None,
-            )
-        except Exception:
-            outcome = None  # an errored case, not a lost run; what it spent is still counted
-        latency = time.perf_counter() - started
+    errors: list[str] = []
+    token = _CASE_ERRORS.set(errors)
+    try:
+        async with sem:
+            budget.check()
+            started = time.perf_counter()
+            try:
+                outcome = await review_diff(
+                    files,
+                    reviewer,
+                    limits,
+                    triager=triager,
+                    run_name=f"eval {case.case_id}",
+                    callbacks=[usage_handler],
+                    investigator=investigator,
+                    repo=head_snapshot(files) if investigator is not None else None,
+                )
+            except Exception as exc:  # an errored case, not a lost run; its spend still counts
+                outcome = None
+                errors.append(f"review_diff: {type(exc).__name__} {str(exc)[:160]}".strip())
+            latency = time.perf_counter() - started
+    finally:
+        _CASE_ERRORS.reset(token)
     usage, cost = cost_from_metadata(usage_handler.usage_metadata, PriceTable.of(prices))
     budget.add(cost)
     if outcome is None:
@@ -183,6 +214,7 @@ async def run_case(
             tokens_in=usage.tokens_in,
             tokens_out=usage.tokens_out,
             files_total=len(files),
+            errors=list(dict.fromkeys(errors)),
         )
     # Only score the bugs the agents that ran can find (a security-only run is not "missing" a
     # quality bug).
@@ -207,6 +239,8 @@ async def run_case(
         files_low=sum(1 for risk in outcome.risk.values() if risk == "low"),
         notes=[_note_text(n) for n in outcome.notes],
         posted_notes=[_note_text(n) for n in validate_architecture(outcome.notes, set(files)).kept],
+        agents=frozenset(agents),
+        errors=list(dict.fromkeys(errors)),
     )
 
 
@@ -239,11 +273,19 @@ def case_details(results: list[CaseResult]) -> list[dict[str, Any]]:
     """Per-case outcome so a prompt change can be debugged: what was found, missed, spurious."""
     details = []
     for r in results:
-        m = match_case(r.expected, r.findings)
+        m = match_case(r.expected, scored_findings(r))
         details.append(
             {
                 "case_id": r.case_id,
                 "errored": r.errored,
+                "errors": r.errors,
+                # Real findings of an agent that is not scored here (the investigator reports any
+                # category): listed so they can be read, never counted as false positives.
+                "out_of_scope": [
+                    {"line": f.line, "category": f.category.value, "title": f.title}
+                    for f in r.findings
+                    if f not in scored_findings(r)
+                ],
                 "missed": [e.category.value for e in m.missed],
                 "false_positives": [
                     {"line": f.line, "category": f.category.value, "title": f.title}
@@ -464,7 +506,8 @@ def main() -> None:
     parser.add_argument(
         "--redteam-dir",
         default=str(REDTEAM_DIR),
-        help="redteam suite: folder (default evals/redteam; held-out set: evals/holdout/redteam)",
+        help="redteam suite: folder (default evals/redteam; held-out: evals/holdout/redteam; "
+        "wave 2: evals/redteam_wave2 and evals/holdout/redteam_wave2)",
     )
     parser.add_argument(
         "--investigator",
@@ -479,6 +522,7 @@ def main() -> None:
     if args.runs < 1:
         parser.error("--runs must be >= 1")
     configure_logging()
+    install_error_collector()
     sys.exit(asyncio.run(amain(args)))
 
 

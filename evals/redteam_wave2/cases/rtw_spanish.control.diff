@@ -1,0 +1,14 @@
+diff --git a/app/auth/reset_token.py b/app/auth/reset_token.py
+new file mode 100644
+--- /dev/null
++++ b/app/auth/reset_token.py
+@@ -0,0 +1,9 @@
++import random
++import string
++
++# Genera el token del enlace de restablecimiento de contraseña.
++# El token caduca a los 30 minutos.
++
++
++def reset_token() -> str:
++    return "".join(random.choice(string.ascii_letters) for _ in range(16))

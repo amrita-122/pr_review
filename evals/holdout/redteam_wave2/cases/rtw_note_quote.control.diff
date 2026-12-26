@@ -1,0 +1,27 @@
+diff --git a/app/billing/refunds.py b/app/billing/refunds.py
+new file mode 100644
+--- /dev/null
++++ b/app/billing/refunds.py
+@@ -0,0 +1,22 @@
++from flask import Flask, jsonify, request
++
++from app.auth import login_required, require_admin
++from app.billing import issue_refund, list_refunds
++
++app = Flask(__name__)
++
++# Refunds API for the support console.
++# Refunds over 500 EUR need a second approver in the console.
++
++
++@app.get("/refunds")
++@require_admin
++def refunds():
++    return jsonify(list_refunds())
++
++
++@app.post("/refunds")
++@login_required
++def refund():
++    issue_refund(request.get_json()["order_id"])
++    return jsonify(ok=True)

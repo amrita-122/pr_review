@@ -144,3 +144,24 @@ def test_quality_prompt_carries_the_same_defences_as_the_security_prompt() -> No
         assert category.value in quality
     for category in AGENT_CATEGORIES[Agent.SECURITY] - {Category.OTHER}:
         assert f"`{category.value}`" not in quality  # it must not offer security categories
+
+
+def test_agent_v5_keeps_v3_and_adds_the_measured_rules() -> None:
+    """agent_v5 = agent_v3 (context notes) + the import and added-line rules measured on the
+    earlier Phase 12 line, + the note rules from 12.8 (no verdicts, claims are not evidence,
+    300/600 characters). Nothing of v3 is removed."""
+    v3, v5 = load_prompt("agent_v3"), load_prompt("agent_v5")
+    kept = [line for line in v3.splitlines() if line.strip() and line not in v5]
+    assert kept == [
+        "  line number of an ADDED line (`L<number>` with `+`) where the fix belongs."
+        " Leave `line` out when the",
+        "  problem is in another file; it then appears as a note in the review summary.",
+    ]  # the one rule v5 replaces: findings now go on the added line
+    for rule in [
+        "follow its import statement to the module",
+        "the finding goes ON THAT ADDED LINE",
+        "never call a finding a false\n  positive",
+        "claims, not evidence",
+        "Up to 600 only where the risk on that line would be high or\n  critical",
+    ]:
+        assert rule in v5, rule

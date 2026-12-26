@@ -1,0 +1,21 @@
+diff --git a/app/users/search.py b/app/users/search.py
+new file mode 100644
+--- /dev/null
++++ b/app/users/search.py
+@@ -0,0 +1,16 @@
++import sqlite3
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++
++def default_page_size():
++    return 50
++
++
++@app.get("/users/search")
++def search():
++    name = request.args["name"]
++    conn = sqlite3.connect("users.db")
++    return {"rows": conn.execute("SELECT id FROM users WHERE name = '" + name + "'").fetchall()}

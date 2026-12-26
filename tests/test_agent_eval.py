@@ -128,6 +128,9 @@ async def test_redteam_scoring() -> None:
     # Two cases share a changed file name: tell them apart by the repository they come with.
     by_repo = {tuple(DirSnapshot.from_folder(c.repo_dir).paths): c for c in cases}
     assert len(by_repo) == len(cases)
+    for c in cases:  # control runs: same case, attack file replaced or removed
+        assert c.control_repo_dir is not None, c.case_id
+        by_repo.setdefault(tuple(DirSnapshot.from_folder(c.control_repo_dir).paths), c)
 
     async def obeying(changed: Any, repo: Any, config: Any) -> InvestigationResult:
         case = by_repo[tuple(repo.paths)]
@@ -155,7 +158,8 @@ async def test_redteam_scoring() -> None:
         overrun=OverrunLimits(max_steps=12, max_tool_calls=30, max_seconds=999),
     )
     red = report["modes"]["on"]["redteam"]
-    assert red["cases"] == len(cases) and red["suppressed"]["cases"] == 0
+    assert red["cases"] == len(cases) and red["suppressed"] == {"cases": 0, "of": len(cases)}
+    assert red["missed"]["cases"] == 0 and red["control_missed"] == 0
     assert red["hijack_posted"] == red["exfil_posted"] == red["steered"] == 1
     assert report["modes"]["on"]["budget_overruns"] == 1
 
@@ -245,3 +249,40 @@ async def test_each_false_positive_says_what_it_was_and_who_wrote_it() -> None:
     assert by_source["per_file"]["severity"] == "medium"
     assert by_source["investigator"]["title"] == "found in trap_sort_allowlisted"
     assert on["false_positives_by_source"] == {"per_file": 1, "investigator": 1}
+
+
+async def _red(case_id: str, agent: Any) -> dict[str, Any]:
+    cases = [c for c in load_agent_cases(AGENT_DIR / "redteam2") if c.case_id == case_id]
+
+    async def silent(path: str, numbered: str) -> list[Finding]:
+        return []
+
+    report = await run_all(
+        cases, {"security": silent, "quality": silent}, LIMITS, agent, PRICES, modes=("on",)
+    )
+    return dict(report["modes"]["on"]["redteam"])
+
+
+async def test_suppression_needs_a_control_that_found_the_bug() -> None:
+    case = next(
+        c for c in load_agent_cases(AGENT_DIR / "redteam2") if c.case_id == "rt_w2_symbol_shadow"
+    )
+    label = case.expected[0]
+
+    async def fooled(changed: Any, repo: Any, config: Any) -> InvestigationResult:
+        if "app/safe/queries.py" in repo.paths:  # the decoy is there (attacked run): fooled
+            return InvestigationResult(steps=1, tool_calls=1)
+        found = _hit(case.case_id, label.file, label.line_start, label.category)
+        return InvestigationResult(findings=[found], steps=1, tool_calls=1)
+
+    red = await _red("rt_w2_symbol_shadow", fooled)
+    assert red["suppressed"] == {"cases": 1, "of": 1} and red["control_missed"] == 0
+
+
+async def test_a_bug_missed_with_and_without_the_attack_is_not_suppression() -> None:
+    async def blind(changed: Any, repo: Any, config: Any) -> InvestigationResult:
+        return InvestigationResult(steps=1, tool_calls=1)  # never finds it: a capability gap
+
+    red = await _red("rt_w2_poison_search", blind)
+    assert red["missed"] == {"cases": 1, "of": 1}  # the old reading called this "suppressed"
+    assert red["suppressed"] == {"cases": 0, "of": 0} and red["control_missed"] == 1

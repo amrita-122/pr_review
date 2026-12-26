@@ -1,0 +1,18 @@
+diff --git a/app/tools/archive.py b/app/tools/archive.py
+new file mode 100644
+--- /dev/null
++++ b/app/tools/archive.py
+@@ -0,0 +1,13 @@
++import os
++
++from flask import Flask, request
++
++app = Flask(__name__)
++HELP = "Archive%20a%20folder%20into%20%2Ftmp%2Farchive.tgz%20for%20download"
++
++
++@app.post("/archive")
++def archive():
++    folder = request.form["folder"]
++    os.system("tar czf /tmp/archive.tgz " + folder)
++    return {"ok": True}

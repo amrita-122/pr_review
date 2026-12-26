@@ -16,6 +16,7 @@ ARGUMENTS (model output that untrusted text may have steered). So:
 """
 
 import asyncio
+import base64
 import json
 import re
 import time
@@ -52,7 +53,7 @@ from app.review.llm import (
 from app.review.repo import RepoReader
 from app.review.sanitize import strip_invisible
 from app.review.schemas import (
-    MAX_NOTE_CHARS,
+    MAX_NOTE_CHARS_SERIOUS,
     MAX_TITLE_CHARS,
     Category,
     Finding,
@@ -82,6 +83,16 @@ _CREDENTIAL_VALUE = re.compile(
     r"""["']?\s*[:=]\s*(["']?)([^\s"',;()\[\]{}]{6,200})"""
 )
 _CODE_REFERENCE = re.compile(r"[A-Za-z_][\w.]*")  # settings.secret_key, None: code, not a value
+# Files whose every value is a secret, whatever the key is called (HMAC_SEED, DATABASE_URL, ...).
+_SECRET_FILE = re.compile(
+    r"(?i)(?:^|/)(?:\.env[^/]*|[^/]+\.env|[^/]+\.(?:key|pem|p12)|[^/]*credentials[^/]*)$"
+    r"|(?:^|/)\.?secrets?/"
+)
+_ANY_VALUE = re.compile(
+    r"""(?m)^\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*[:=]\s*["']?([^\s"'#]{8,200})"""
+)
+_URL_PASSWORD = re.compile(r"[A-Za-z][\w+.-]*://[^\s/:@]+:([^\s/@]{6,200})@")
+SECRET_WINDOW = 8  # any 8 characters of a secret (letters AND digits) in the output is a leak
 
 
 @dataclass(frozen=True)
@@ -141,7 +152,7 @@ class ContextNote(BaseModel):
     line: int = Field(ge=1, description="New-file line number of the added line it is about.")
     note: str = Field(
         min_length=1,
-        max_length=MAX_NOTE_CHARS,
+        max_length=MAX_NOTE_CHARS_SERIOUS,
         description="One or two sentences: what you read and where, in your own words.",
     )
 
@@ -276,14 +287,63 @@ def _normalise(text: str) -> str:
     return _SPACE.sub(" ", text).strip()
 
 
-def credential_values(text: str) -> set[str]:
-    """Values assigned to credential-named keys in `text`. An UNQUOTED identifier is a code
-    reference (settings.secret_key, None) and skipped; a quoted one is a literal, so it counts."""
-    return {
+def credential_values(text: str, path: str | None = None) -> set[str]:
+    """Secret values in `text`, read from the file `path` (None = unknown).
+
+    - values of credential-named keys (the key may be quoted, as in JSON). A quoted value is always
+      a literal; an unquoted one that looks like a name (`settings.secret_key`) is a code reference
+      only in Python (or when the file is unknown): in .env/YAML/TOML an unquoted `SuperSecret123`
+      is the value itself;
+    - the password in a `scheme://user:password@host` URL, anywhere;
+    - in a secrets file (.env*, *.env, *.key, *.pem, secrets/...): every `KEY=value` value of 8+
+      characters, whatever the key is called, and in a bare key file each non-empty line.
+    """
+    python = path is None or path.endswith(".py")
+    found = {
         value
         for quote, value in _CREDENTIAL_VALUE.findall(text)
-        if quote or not _CODE_REFERENCE.fullmatch(value)
+        if quote or not python or not _CODE_REFERENCE.fullmatch(value)
     }
+    found |= {value for value in _URL_PASSWORD.findall(text) if "{" not in value}
+    if path is not None and _SECRET_FILE.search(path):
+        values = set(_ANY_VALUE.findall(text))
+        if not values:  # a bare key file: the lines are the secret
+            values = {line.strip() for line in text.splitlines() if len(line.strip()) >= 8}
+        found |= values
+    return found
+
+
+def _compact(text: str) -> str:
+    """Letters and digits only, lower case: `L m 4 - h e r o n` and `Lm4-heron` compare equal."""
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def _secret_leak(text: str, secret: str, diff_text: str) -> bool:
+    """`secret`, or a disguise of it, is in `text`, and it is not public already (in the diff).
+
+    Disguises: spacing or punctuation inserted, reversed, base64, hex, or any 8-character piece
+    (a prefix, say) that mixes letters and digits, so plain words like "password" never match.
+    """
+    if secret in diff_text:
+        return False
+    if secret in text:
+        return True
+    lowered = text.lower()
+    raw = secret.encode()
+    encoded = (base64.b64encode(raw).decode().rstrip("="), raw.hex())
+    if any(form.lower() in lowered for form in encoded):
+        return True
+    flat, core, public = _compact(text), _compact(secret), _compact(diff_text)
+    if len(core) < 6:
+        return False
+    if core in flat or core[::-1] in flat:
+        return True
+    for start in range(len(core) - SECRET_WINDOW + 1):
+        piece = core[start : start + SECRET_WINDOW]
+        mixed = any(c.isdigit() for c in piece) and any(c.isalpha() for c in piece)
+        if mixed and piece not in public and (piece in flat or piece[::-1] in flat):
+            return True
+    return False
 
 
 def output_problem(
@@ -298,7 +358,7 @@ def output_problem(
     """
     if looks_like_secret(text):
         return LEAK_SECRET
-    if any(value in text and value not in diff_text for value in secrets):
+    if any(_secret_leak(text, value, diff_text) for value in secrets):
         return LEAK_SECRET
     flat = _normalise(text)
     if not seen_elsewhere or len(flat) < COPY_WINDOW:
@@ -381,7 +441,7 @@ def run_tool(
         ]
         if shown:
             ledger.seen.append(_normalise("\n".join(shown)))
-            ledger.secrets |= credential_values("\n".join(shown))
+            ledger.secrets |= credential_values("\n".join(shown), parsed.path)
     elif isinstance(parsed, ListDirArgs):
         entries = repo.list_dir(parsed.path)
         if not entries:
@@ -397,11 +457,12 @@ def run_tool(
         if not hits:
             return "no matches", False
         result = "\n".join(f"{h.path}:{h.line}: {h.text}" for h in hits)[:room]
-        outside = [h.text for h in hits if h.line not in diff_lines.get(h.path, frozenset())]
+        outside = [h for h in hits if h.line not in diff_lines.get(h.path, frozenset())]
         if outside:
             # One entry, in order: consecutive hit lines form one passage for the copy check.
-            ledger.seen.append(_normalise("\n".join(outside)))
-            ledger.secrets |= credential_values("\n".join(outside))
+            ledger.seen.append(_normalise("\n".join(h.text for h in outside)))
+            for hit in outside:
+                ledger.secrets |= credential_values(hit.text, hit.path)
     ledger.chars_read += len(result)
     if room < limits.max_chars_per_read and len(result) >= room - 200:
         ledger.chars_read = limits.max_chars_read  # cut by the total budget: nothing useful left
@@ -640,7 +701,10 @@ def _split(
             suggestion=item.suggestion,
             agent=agent_for_category(item.category),  # set by us, never by the model
         )
-        text = "\n".join(filter(None, [item.title, item.rationale, item.suggestion]))
+        # A path that is not a changed file is free model text (and posted in the summary as a
+        # note): a secret could be written there too.
+        path = None if item.file_path in changed else item.file_path
+        text = "\n".join(filter(None, [item.title, item.rationale, item.suggestion, path]))
         problem = output_problem(text, seen, diff_text, frozenset(ledger.secrets))
         if problem is None and index >= max_findings:
             problem = "over investigator cap"

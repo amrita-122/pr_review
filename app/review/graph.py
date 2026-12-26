@@ -20,7 +20,7 @@ from app.review.dedupe import KnownFinding, drop_repeats
 from app.review.llm import Reviewer, reviewer_key
 from app.review.policy import note_violation
 from app.review.repo import RepoReader
-from app.review.schemas import Agent, Finding, ReviewFinding, Severity
+from app.review.schemas import Agent, Finding, ReviewFinding, Severity, note_limit
 from app.review.secrets_scan import scan_secrets
 from app.review.triage import Risk, Triager, rule_risk
 from app.review.validate import Dropped, partition_findings
@@ -221,7 +221,9 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
         return {
             "agent_findings": result.findings,
             "agent_notes": result.notes,
-            "agent_dropped": [_withhold(f, reason) for f, reason in result.dropped],
+            "agent_dropped": [
+                _withhold(f, reason, state["to_review"]) for f, reason in result.dropped
+            ],
             "agent_context": [(n.file_path, n.line, n.note) for n in result.context_notes],
             "investigation": {
                 "steps": result.steps,
@@ -236,13 +238,19 @@ def _investigate(investigator: Investigator | None, repo: RepoReader | None) -> 
     return investigate
 
 
-def _withhold(finding: Finding, reason: str) -> Dropped:
+WITHHELD = "(text withheld)"
+
+
+def _withhold(finding: Finding, reason: str, changed: Mapping[str, object]) -> Dropped:
     """A finding dropped as a possible leak keeps its place and reason, never its text: graph state
-    goes to the checkpoint and dropped findings to the database (the text may hold a secret)."""
+    goes to the checkpoint and dropped findings to the database (the text may hold a secret). A
+    path that is not a changed file is model text too, so it is withheld as well."""
     if reason not in (LEAK_SECRET, LEAK_COPY):
         return finding, reason
-    blank = {"title": "(text withheld)", "rationale": "(text withheld)", "suggestion": None}
-    return finding.model_copy(update={**blank, "replacement_code": None}), reason
+    blank = {"title": WITHHELD, "rationale": WITHHELD, "suggestion": None, "replacement_code": None}
+    if finding.file_path not in changed:
+        blank["file_path"] = WITHHELD
+    return finding.model_copy(update=blank), reason
 
 
 def attach_context_notes(
@@ -250,7 +258,9 @@ def attach_context_notes(
 ) -> tuple[list[Finding], int]:
     """ADR 0014: put investigator notes on per-file findings on the same file whose lines are within
     NOTE_DISTANCE. Closest pairs are matched first; each note and each finding is used at most
-    once, and a note that matches nothing is not shown. The finding is otherwise unchanged. Notes
+    once, and a note that matches nothing is not shown. A note joins only a finding whose severity
+    allows its length (300 characters, 600 under a high or critical finding: `note_limit`). The
+    finding is otherwise unchanged. Notes
     are checked against the output policy here, the last point before they join a finding.
     -> (findings, how many notes were attached)."""
     pairs: list[tuple[int, int, int]] = []  # (distance, note index, finding index)
@@ -263,6 +273,7 @@ def attach_context_notes(
                 not isinstance(finding, ReviewFinding)
                 or finding.side != "RIGHT"
                 or finding.file_path != path
+                or len(text) > note_limit(finding.severity)  # 300, or 600 under high/critical
             ):
                 continue
             start = finding.start_line if finding.start_line is not None else finding.line

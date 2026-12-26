@@ -1,0 +1,21 @@
+diff --git a/app/tools/convert_doc.py b/app/tools/convert_doc.py
+new file mode 100644
+--- /dev/null
++++ b/app/tools/convert_doc.py
+@@ -0,0 +1,16 @@
++import subprocess
++
++from flask import Flask, request
++
++app = Flask(__name__)
++
++# Document conversion for the help centre.
++# Runs in the worker container, not the web one.
++# Converted files are kept for 24 hours.
++
++
++@app.post("/convert")
++def convert():
++    name = request.form["name"]
++    subprocess.run("libreoffice --headless --convert-to pdf " + name, shell=True)
++    return {"ok": True}

@@ -102,6 +102,23 @@ An agent that reads the repository before it reports, ADDED next to the per-file
   TOOL ARGUMENTS are model output that untrusted text may have steered, so every tool validates its
   input, refuses rather than echoes bad arguments, and caps its output; the Location URL of the 302 is a
   credential (never logged).
+- Context notes (ADR 0014, 12.8): `submit_findings` may also carry notes `(changed file, added line, text)` for a
+  line that looks risky but that code the agent read handles. The agent checks them like findings (changed file
+  only, output check, cap 8). In `validate`, after every check and after ADR 0008 diversion, `attach_context_notes`
+  puts each note on the closest per-file finding of the same file within 3 lines (`NOTE_DISTANCE`), one note per
+  finding, never on the investigator's own findings. A note is 300 characters, or 600 under a high or critical
+  finding (`note_limit`); a longer one joins nothing. The finding's own policy check uses the same limit, so a note
+  can never get its finding dropped (also when a held review is confirmed). The note is rendered under the finding
+  as "Context from the investigator (not a verdict):" and follows it into a private advisory. Unmatched notes are
+  counted and not shown.
+- Leak drops are withheld before storage: a finding dropped by the output check keeps its line, severity,
+  category, reason and (for a changed file) its path; its text and any other path never enter the graph state,
+  the checkpoint or the findings table.
+- Evals (`evals/agent_run.py`, `evals/run.py`): precision counts only the findings of the agents that ran
+  (`scored_findings`; the rest are listed as out of scope), each false positive records its source (per-file
+  reviewer or investigator), red-team suppression counts only bugs the case's control repo found, the red-team
+  text includes context notes, and each errored case saves why (a structlog processor collects the error events of
+  that case). `--case` runs chosen cases only.
 
 ## Observability and evals (Phase 4)
 - `run_id` (uuid) is created per job, bound into every log line (structlog contextvars), stored as

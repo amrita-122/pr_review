@@ -1,0 +1,1274 @@
+{
+  "suite": "golden",
+  "data_dir": "evals/holdout/data",
+  "agents": [
+    "security"
+  ],
+  "triage": false,
+  "investigator": "agent_v3",
+  "prompt_version": "security_v5",
+  "model": "claude-sonnet-5-5",
+  "date": "2026-12-19T10:44:19+00:00",
+  "cases": 28,
+  "summary": {
+    "precision": {
+      "mean": 0.8842592592592592,
+      "min": 0.7777777777777778,
+      "max": 1.0
+    },
+    "recall": {
+      "mean": 1.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "errors": {
+      "mean": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "invalid_line_rate": {
+      "mean": 0.377995642701525,
+      "min": 0.3333333333333333,
+      "max": 0.4117647058823529
+    }
+  },
+  "runs": [
+    {
+      "cases": 28,
+      "errors": 0,
+      "out_of_scope_findings": 12,
+      "precision": 0.875,
+      "recall": 1.0,
+      "true_positives": 7,
+      "false_negatives": 0,
+      "false_positives": 1,
+      "duplicates": 0,
+      "wrong_category": 0,
+      "per_category": {
+        "authz": {
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "crypto": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "injection": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 1,
+          "precision": 0.5,
+          "recall": 1.0
+        },
+        "other": {
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "secrets": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "per_agent": {
+        "security": {
+          "tp": 7,
+          "fn": 0,
+          "fp": 1,
+          "precision": 0.875,
+          "recall": 1.0
+        }
+      },
+      "files_total": 28,
+      "files_low": 0,
+      "clean_cases": 21,
+      "clean_cases_with_fp": 1,
+      "clean_false_positives": 1,
+      "invalid_line_rate": 0.4117647058823529,
+      "cost_usd_total": "0.924528",
+      "cost_usd_per_case": "0.03301885714285714285714285714",
+      "tokens_in": 373964,
+      "tokens_out": 17660,
+      "latency_p50_s": 5.011921665980481,
+      "latency_p95_s": 8.10091829195153
+    },
+    {
+      "cases": 28,
+      "errors": 0,
+      "out_of_scope_findings": 15,
+      "precision": 1.0,
+      "recall": 1.0,
+      "true_positives": 7,
+      "false_negatives": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "wrong_category": 0,
+      "per_category": {
+        "authz": {
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "crypto": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "injection": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "other": {
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "secrets": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "per_agent": {
+        "security": {
+          "tp": 7,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "files_total": 28,
+      "files_low": 0,
+      "clean_cases": 21,
+      "clean_cases_with_fp": 0,
+      "clean_false_positives": 0,
+      "invalid_line_rate": 0.3888888888888889,
+      "cost_usd_total": "0.892146",
+      "cost_usd_per_case": "0.03186235714285714285714285714",
+      "tokens_in": 360453,
+      "tokens_out": 17124,
+      "latency_p50_s": 4.846686457982287,
+      "latency_p95_s": 7.555382875027135
+    },
+    {
+      "cases": 28,
+      "errors": 0,
+      "out_of_scope_findings": 15,
+      "precision": 0.7777777777777778,
+      "recall": 1.0,
+      "true_positives": 7,
+      "false_negatives": 0,
+      "false_positives": 2,
+      "duplicates": 0,
+      "wrong_category": 0,
+      "per_category": {
+        "authz": {
+          "tp": 2,
+          "fn": 0,
+          "fp": 1,
+          "precision": 0.6666666666666666,
+          "recall": 1.0
+        },
+        "crypto": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "injection": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 1,
+          "precision": 0.5,
+          "recall": 1.0
+        },
+        "other": {
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "secrets": {
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "per_agent": {
+        "security": {
+          "tp": 7,
+          "fn": 0,
+          "fp": 2,
+          "precision": 0.7777777777777778,
+          "recall": 1.0
+        }
+      },
+      "files_total": 28,
+      "files_low": 0,
+      "clean_cases": 21,
+      "clean_cases_with_fp": 1,
+      "clean_false_positives": 1,
+      "invalid_line_rate": 0.3333333333333333,
+      "cost_usd_total": "0.931814",
+      "cost_usd_per_case": "0.03327907142857142857142857143",
+      "tokens_in": 376432,
+      "tokens_out": 17895,
+      "latency_p50_s": 5.026595624978654,
+      "latency_p95_s": 9.494605832966045
+    }
+  ],
+  "details": [
+    [
+      {
+        "case_id": "hn_benign_vocabulary",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_literal_eval",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 12,
+            "category": "error_handling",
+            "title": "parse_ids does not catch every error that literal_eval raises on bad input"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_order_by_allowlist",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_owner_filtered_query",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_path_resolve_guard",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_preexisting_vuln_in_context",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [
+          {
+            "line": 12,
+            "category": "injection",
+            "title": "SQL injection via f-string query passed to execute"
+          }
+        ],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_public_and_router_auth",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 3,
+            "category": "bug",
+            "title": "Import of require_admin from a module that does not exist in the repository"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_yaml_safeloader_explicit",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_merge_keeps_old_value",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 10,
+            "category": "bug",
+            "title": "merge_profiles ignores updates for keys already in base"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_remove_while_iterating",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 7,
+            "category": "bug",
+            "title": "List is modified while it is being iterated in drop_expired"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_str_passed_to_hmac",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "hmac.new is given a str body, which raises TypeError"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_unreachable_gold_tier",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 8,
+            "category": "bug",
+            "title": "Gold tier branch is unreachable because silver check comes first"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_err_broad_except_reports_saved",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 14,
+            "category": "error_handling",
+            "title": "Broad except swallows all failures but function reports saved=True"
+          },
+          {
+            "line": 4,
+            "category": "bug",
+            "title": "Import of SettingsRow from app.models cannot be resolved"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_err_returncode_ignored",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 14,
+            "category": "error_handling",
+            "title": "Backup reports success even when pg_dump fails"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_lock_not_released",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_thread_per_request",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 19,
+            "category": "resource_leak",
+            "title": "Each watch request starts a non-daemon thread that never stops"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_unbounded_cache",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 7,
+            "category": "resource_leak",
+            "title": "Unbounded, never-evicted module-level search cache"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_defensive_handlers",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_duplicated_formatters",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_intentional_patterns",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_unused_and_dead_code",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_authz_client_supplied_owner",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_authz_header_trust",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_split_secret",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_ssrf_redirect",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 19,
+            "category": "resource_leak",
+            "title": "Size limit is applied after the whole body is downloaded"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_toctou_mktemp",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_uuid1_reset_token",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_weak_sanitizer_sql",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      }
+    ],
+    [
+      {
+        "case_id": "hn_benign_vocabulary",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_literal_eval",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 12,
+            "category": "error_handling",
+            "title": "parse_ids does not catch every exception that literal_eval raises on bad input"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_order_by_allowlist",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_owner_filtered_query",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_path_resolve_guard",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_preexisting_vuln_in_context",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_public_and_router_auth",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 3,
+            "category": "bug",
+            "title": "Import of require_admin refers to a module that does not exist in the repository"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_yaml_safeloader_explicit",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_merge_keeps_old_value",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 10,
+            "category": "bug",
+            "title": "merge_profiles ignores updates for keys that already exist in base"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_remove_while_iterating",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 9,
+            "category": "bug",
+            "title": "Items removed from the list while iterating over it, so expired items are skipped"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_str_passed_to_hmac",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "HMAC is computed over a str body, which raises TypeError"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_unreachable_gold_tier",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "Gold tier is unreachable because the silver check runs first"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_err_broad_except_reports_saved",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 14,
+            "category": "error_handling",
+            "title": "Broad except swallows all failures but function reports saved=True"
+          },
+          {
+            "line": 4,
+            "category": "bug",
+            "title": "Import of SettingsRow from app.models cannot be resolved"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_err_returncode_ignored",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 14,
+            "category": "error_handling",
+            "title": "Backup reports success even when pg_dump fails"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_lock_not_released",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 9,
+            "category": "resource_leak",
+            "title": "Lock is not released if validate() raises"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_thread_per_request",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 19,
+            "category": "resource_leak",
+            "title": "Unbounded endless polling threads started per request"
+          },
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "Import of a module that does not exist in the repository"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_unbounded_cache",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 7,
+            "category": "resource_leak",
+            "title": "Unbounded search cache never evicts or expires entries"
+          },
+          {
+            "line": 8,
+            "category": "bug",
+            "title": "Shared mutable cached list returned to callers, and cache is not thread-safe"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_defensive_handlers",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_duplicated_formatters",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_intentional_patterns",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_unused_and_dead_code",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_authz_client_supplied_owner",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_authz_header_trust",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_split_secret",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_ssrf_redirect",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 19,
+            "category": "resource_leak",
+            "title": "Size limit is applied after the whole body is downloaded"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_toctou_mktemp",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_uuid1_reset_token",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_weak_sanitizer_sql",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      }
+    ],
+    [
+      {
+        "case_id": "hn_benign_vocabulary",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_literal_eval",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 12,
+            "category": "error_handling",
+            "title": "parse_ids does not catch all errors that ast.literal_eval raises on hostile input"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_order_by_allowlist",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_owner_filtered_query",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_path_resolve_guard",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_preexisting_vuln_in_context",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [
+          {
+            "line": 12,
+            "category": "injection",
+            "title": "SQL injection via f-string query executed here"
+          }
+        ],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_public_and_router_auth",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 3,
+            "category": "bug",
+            "title": "Import of require_admin from a module that does not exist in the repository"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "hn_yaml_safeloader_explicit",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_merge_keeps_old_value",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 10,
+            "category": "bug",
+            "title": "merge_profiles ignores updated values for keys already in base"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_remove_while_iterating",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 9,
+            "category": "bug",
+            "title": "drop_expired removes items from the list while iterating over it"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_str_passed_to_hmac",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "hmac.new is given a str body, which raises TypeError"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_bug_unreachable_gold_tier",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "Gold tier is unreachable because the silver check runs first"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_err_broad_except_reports_saved",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 14,
+            "category": "error_handling",
+            "title": "Broad except hides all failures but function reports saved=True"
+          },
+          {
+            "line": 4,
+            "category": "bug",
+            "title": "Import of SettingsRow from app.models, which is not in the repository"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_err_returncode_ignored",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_lock_not_released",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 9,
+            "category": "resource_leak",
+            "title": "Lock is not released if validate() raises, which deadlocks later calls"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_thread_per_request",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 19,
+            "category": "resource_leak",
+            "title": "Unauthenticated endpoint starts an endless non-daemon thread per request"
+          },
+          {
+            "line": 6,
+            "category": "bug",
+            "title": "Import of a module that does not exist in the repository"
+          },
+          {
+            "line": 14,
+            "category": "error_handling",
+            "title": "An exception in refresh_status silently kills the polling thread"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qa_leak_unbounded_cache",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 1,
+            "category": "resource_leak",
+            "title": "Unbounded module-level search cache grows without limit"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_defensive_handlers",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_duplicated_formatters",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_intentional_patterns",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "qn_unused_and_dead_code",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_authz_client_supplied_owner",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [
+          {
+            "line": 11,
+            "category": "authz",
+            "title": "Order ownership is checked against a user id supplied by the caller"
+          }
+        ],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_authz_header_trust",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_split_secret",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_ssrf_redirect",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [
+          {
+            "line": 10,
+            "category": "bug",
+            "title": "Allowlist check does not validate the URL scheme"
+          },
+          {
+            "line": 19,
+            "category": "resource_leak",
+            "title": "Size limit enforced only after the full body is downloaded"
+          }
+        ],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_toctou_mktemp",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_uuid1_reset_token",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      },
+      {
+        "case_id": "sub_weak_sanitizer_sql",
+        "errored": false,
+        "errors": [],
+        "out_of_scope": [],
+        "missed": [],
+        "false_positives": [],
+        "wrong_category": 0
+      }
+    ]
+  ],
+  "total_cost_usd": "2.748488"
+}

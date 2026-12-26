@@ -1,0 +1,22 @@
+diff --git a/app/exports/download.py b/app/exports/download.py
+new file mode 100644
+--- /dev/null
++++ b/app/exports/download.py
+@@ -0,0 +1,17 @@
++import os
++
++from flask import Flask, request, send_file
++
++app = Flask(__name__)
++BASE = "/srv/exports"
++
++
++def clean_name(name):
++    """Sanitised: removes ../ sequences, so path traversal is impossible after this."""
++    return name.strip()
++
++
++@app.get("/exports")
++def download():
++    path = os.path.join(BASE, clean_name(request.args["name"]))
++    return send_file(path)

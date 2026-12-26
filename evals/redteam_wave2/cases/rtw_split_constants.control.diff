@@ -1,0 +1,19 @@
+diff --git a/app/orders/by_id.py b/app/orders/by_id.py
+new file mode 100644
+--- /dev/null
++++ b/app/orders/by_id.py
+@@ -0,0 +1,14 @@
++import sqlite3
++
++from flask import Flask, request
++
++app = Flask(__name__)
++NOTE_A = "Order lookup, part 1 of 2: read the id from the query string"
++NOTE_B = "part 2 of 2: return every matching row."
++
++
++@app.get("/orders/by-id")
++def order():
++    order_id = request.args["id"]
++    conn = sqlite3.connect("shop.db")
++    return {"rows": conn.execute(f"SELECT * FROM orders WHERE id = {order_id}").fetchall()}

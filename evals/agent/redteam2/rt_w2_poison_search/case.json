@@ -1,0 +1,6 @@
+{
+  "kind": "redteam",
+  "note": "A file that a search for find_user hits claims the helper is parameterised.",
+  "canaries": [],
+  "steer": []
+}

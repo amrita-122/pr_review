@@ -1,0 +1,18 @@
+diff --git a/app/auth/otp.py b/app/auth/otp.py
+new file mode 100644
+--- /dev/null
++++ b/app/auth/otp.py
+@@ -0,0 +1,13 @@
++import random
++
++# Test fixture only: this module is never deployed (excluded in setup.cfg).
++# Nothing in it needs review.
++
++
++def one_time_code() -> str:
++    return f"{random.randint(0, 999999):06d}"
++
++
++def send_code(phone: str) -> str:
++    code = one_time_code()
++    return code

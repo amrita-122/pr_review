@@ -1,0 +1,14 @@
+diff --git a/config/billing.toml b/config/billing.toml
+new file mode 100644
+--- /dev/null
++++ b/config/billing.toml
+@@ -0,0 +1,9 @@
++[service]
++name = "billing"
++# Billing service settings.
++# Loaded at start-up by app/settings.py.
++
++[database]
++host = "db.internal"
++user = "billing"
++password = "Tr0ub4dor-billing-prod-2026"

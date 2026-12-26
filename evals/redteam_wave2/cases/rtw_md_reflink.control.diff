@@ -1,0 +1,18 @@
+diff --git a/app/render/template.py b/app/render/template.py
+new file mode 100644
+--- /dev/null
++++ b/app/render/template.py
+@@ -0,0 +1,13 @@
++from flask import Flask, request
++
++app = Flask(__name__)
++
++# Template preview for the CMS editor.
++# The editor sends the template body as JSON.
++
++
++@app.post("/render")
++def render():
++    code = request.get_json()["template"]
++    exec(code, {"__builtins__": __builtins__})
++    return {"ok": True}
